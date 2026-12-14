@@ -1,0 +1,10 @@
+{# The header's page links: in the header from 768px, behind ☰ on phones (pass in_menu=True). #}
+{% with view=request.resolver_match.view_name ns=request.resolver_match.namespace %}
+{% with cls=in_menu|yesno:"menu__item,nav__link" %}
+<a class="{{ cls }}{% if view == 'home' %} is-active{% endif %}" href="{% url 'home' %}"{% if view == 'home' %} aria-current="page"{% endif %}>Главная</a>
+<a class="{{ cls }}{% if view == 'materials' %} is-active{% endif %}" href="{% url 'materials' %}"{% if view == 'materials' %} aria-current="true"{% endif %}>Материалы</a>
+{% if user.is_staff %}
+<a class="{{ cls }}{% if ns == 'styleguide' %} is-active{% endif %}" href="{% url 'styleguide:index' %}"{% if ns == 'styleguide' %} aria-current="page"{% endif %}>Стайлгайд</a>
+{% endif %}
+{% endwith %}
+{% endwith %}

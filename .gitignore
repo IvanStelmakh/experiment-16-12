@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+staticfiles/
+media/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# Local logins for trying the dev server; never committed.
+dev-logins.csv
+students*.csv

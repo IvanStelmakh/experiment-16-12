@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Вход{% endblock %}
+
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block main %}
+<div class="auth">
+  <div class="auth__form-side">
+    <a class="auth__logo" href="{% url 'home' %}" aria-label="Центральный университет">
+      <img src="{% static 'img/logo-short.svg' %}" alt="" width="51" height="34">
+    </a>
+    <div class="auth__form">
+      <div class="stack" style="gap: var(--space-2)">
+        <h1 class="h1">Вход</h1>
+        <p class="text-sm text-secondary">Лонгрид «Векторные пространства»</p>
+      </div>
+      <form method="post" class="stack" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        {% if form.non_field_errors %}
+          <div class="alert alert--danger" role="alert">{{ form.non_field_errors|join:" " }}</div>
+        {% endif %}
+        {% include "partials/field.html" with field=form.username %}
+        {% include "partials/field.html" with field=form.password %}
+        <button class="btn btn--primary btn--lg btn--block" type="submit">Войти</button>
+      </form>
+      <p class="text-sm text-secondary">Логин и пароль выдаёт преподаватель. Если не получается войти, напиши ему.</p>
+    </div>
+    <p class="auth__footer text-sm text-muted">© Центральный университет, {% now "Y" %}</p>
+  </div>
+  <div class="auth__aside" aria-hidden="true">
+    <img src="{% static 'img/logo-full.svg' %}" alt="" width="280">
+  </div>
+</div>
+{% endblock %}

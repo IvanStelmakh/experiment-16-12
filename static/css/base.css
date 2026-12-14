@@ -1,0 +1,1218 @@
+/*
+ * Base styles and shared components. Uses only variables from tokens.css.
+ * Mobile first: base rules target phones, media queries widen the layout.
+ */
+
+/* --- Reset ------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Components set their own display; `hidden` still hides them. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-text);
+  background: var(--color-white);
+  -webkit-font-smoothing: antialiased;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* --- Typography ------------------------------------------------------------- */
+
+.h1 {
+  font-size: var(--text-2xl);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-tight);
+}
+
+.h2 {
+  font-size: var(--text-xl);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-tight);
+}
+
+.h3 {
+  font-size: var(--text-lg);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-tight);
+}
+
+.text-secondary {
+  color: var(--color-text-secondary);
+}
+
+/* A sentence the reader mustn't miss (the university orange): use sparingly. */
+.text-accent {
+  color: var(--color-accent-orange);
+}
+
+.text-muted {
+  color: var(--color-text-muted);
+}
+
+.text-sm {
+  font-size: var(--text-sm);
+}
+
+.text-xs {
+  font-size: var(--text-xs);
+}
+
+/* --- Layout ----------------------------------------------------------------- */
+
+.container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.page {
+  padding-block: var(--space-6) var(--space-12);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
+@media (min-width: 768px) {
+  :root {
+    --gutter: var(--space-8);
+  }
+
+  .page {
+    padding-block: var(--space-10) var(--space-16);
+  }
+
+  .grid {
+    gap: var(--space-6);
+  }
+}
+
+/* In-page targets stop below the sticky header. */
+section[id] {
+  scroll-margin-top: calc(var(--header-h) + var(--space-4));
+}
+
+/* --- Header ----------------------------------------------------------------- */
+
+/* Above the side panels and «Спроси ИИ» (so its menus open over them), below
+   dialogs. */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--color-white);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.site-header__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: var(--header-h);
+}
+
+.site-header__logo img {
+  height: 2.25rem;
+  width: auto;
+}
+
+.site-header__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.nav {
+  display: none;
+  gap: var(--space-1);
+}
+
+.nav__link {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  transition: background var(--transition), color var(--transition);
+}
+
+.nav__link:hover {
+  color: var(--color-text);
+}
+
+.nav__link.is-active {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--font-medium);
+}
+
+@media (min-width: 768px) {
+  .nav {
+    display: flex;
+  }
+}
+
+/* The links that open the admin (admins only): after a divider, with «↗». */
+.nav__divider {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 1.25rem;
+  margin-inline: var(--space-2);
+  background: var(--color-border);
+}
+
+.menu__panel .nav__divider {
+  display: block;
+  width: auto;
+  height: 1px;
+  margin: var(--space-2) var(--space-3);
+}
+
+.nav__out {
+  margin-left: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+/* --- Footer ----------------------------------------------------------------- */
+
+.site-footer {
+  padding-block: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* --- Buttons ---------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--control-h-md);
+  padding-inline: var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  font-weight: var(--font-regular);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.btn:disabled,
+.btn.is-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn--primary {
+  background: var(--color-primary);
+  color: var(--color-white);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.btn--secondary {
+  background: var(--color-white);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.btn--secondary:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--color-text);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background: var(--color-surface);
+}
+
+/* A visible way back that doesn't compete with the main button: light grey. */
+.btn--muted {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.btn--muted:hover:not(:disabled) {
+  background: var(--color-grey-base);
+}
+
+/* Buttons placed on dark surfaces. */
+.btn--light {
+  background: var(--color-white);
+  color: var(--color-text);
+}
+
+.btn--outline-light {
+  background: transparent;
+  border-color: var(--color-on-dark-border);
+  color: var(--color-white);
+}
+
+.btn--outline-light:hover:not(:disabled) {
+  border-color: var(--color-white);
+}
+
+.btn--sm {
+  height: var(--control-h-sm);
+  padding-inline: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.btn--lg {
+  height: var(--control-h-lg);
+  padding-inline: var(--space-6);
+}
+
+.btn--block {
+  width: 100%;
+  /* Full-width buttons sit in narrow cards too: a long label wraps instead of overflowing. */
+  height: auto;
+  min-height: var(--control-h-md);
+  padding-block: var(--space-2);
+  line-height: var(--leading-tight);
+  text-align: center;
+  white-space: normal;
+}
+
+.btn--lg.btn--block {
+  min-height: var(--control-h-lg);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+/* --- Chips / pill tabs ------------------------------------------------------ */
+
+.chips {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* Chips that must all stay in sight: wrap instead of scrolling. */
+.chips--wrap {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-md);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.chip:hover {
+  background: var(--color-grey-base);
+}
+
+.chip.is-active,
+.chip[aria-pressed="true"],
+.chip[aria-selected="true"] {
+  background: var(--color-primary);
+  color: var(--color-white);
+}
+
+/* A tab that needs attention: light red. */
+.chip--attention:not(.is-active),
+.chip--attention:not(.is-active):hover {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+/* Small marker on a chip, e.g. "needs attention". */
+.chip__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-orange);
+}
+
+.chip--sm {
+  height: var(--control-h-sm);
+  padding-inline: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* Underline tabs. */
+.tabs {
+  display: flex;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tabs__tab {
+  padding-block: var(--space-2);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.tabs__tab.is-active {
+  border-bottom-color: var(--color-text);
+  color: var(--color-text);
+}
+
+/* --- Tags and status badges ------------------------------------------------- */
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.tag--accent {
+  background: var(--color-accent-orange);
+  color: var(--color-white);
+}
+
+.tag--soft {
+  background: var(--color-accent-peach);
+}
+
+.tag--success {
+  background: var(--color-success-bg);
+  color: var(--color-text);
+}
+
+.tag--danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.tag--warning {
+  background: var(--color-warning-bg);
+}
+
+.tag--info {
+  background: var(--color-info-bg);
+}
+
+/* --- Forms ------------------------------------------------------------------ */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* A group of controls (radio cards) as one field: no browser fieldset frame. */
+fieldset.field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.field > legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.field__label {
+  font-size: var(--text-sm);
+  color: var(--color-label);
+}
+
+/* The heading of a list of choices: stands out from its groups. */
+.field__label--group {
+  color: var(--color-text);
+}
+
+.field__help {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.field__error {
+  font-size: var(--text-xs);
+  color: var(--color-danger-text);
+}
+
+.input,
+.textarea,
+.select {
+  width: 100%;
+  min-height: var(--control-h-lg);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-white);
+  font-size: var(--text-md);
+  transition: border-color var(--transition);
+}
+
+/* Our own chevron (two gradient halves in token colours): browsers draw native
+   selects differently and Safari ignores their padding and height. */
+.select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-right: calc(var(--space-4) + var(--space-6));
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-text-secondary) 50%),
+    linear-gradient(135deg, var(--color-text-secondary) 50%, transparent 50%);
+  background-position:
+    calc(100% - var(--space-4) - 5px) 50%,
+    calc(100% - var(--space-4)) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+
+/* Safari draws search fields with its own rounded style. */
+.input[type="search"] {
+  appearance: none;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--color-text-muted);
+}
+
+.input:hover,
+.textarea:hover,
+.select:hover {
+  border-color: var(--color-text-muted);
+}
+
+.input:focus,
+.textarea:focus,
+.select:focus {
+  border-color: var(--color-primary);
+}
+
+.input[aria-invalid="true"],
+.textarea[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.textarea {
+  min-height: 8rem;
+  resize: vertical;
+}
+
+.textarea--short {
+  min-height: 5.5rem;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.check input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+/* Segmented radio cards. */
+.radio-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.radio-card {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+}
+
+.radio-card + .radio-card {
+  border-top: 1px solid var(--color-border);
+}
+
+.radio-card input {
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin: 0.2rem 0 0;
+  accent-color: var(--color-primary);
+}
+
+.radio-card__hint {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+@media (min-width: 560px) {
+  .radio-cards {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+
+  .radio-card + .radio-card {
+    border-top: 0;
+    border-left: 1px solid var(--color-border);
+  }
+}
+
+/* Selectable option tiles (feedback-style). */
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+  cursor: pointer;
+}
+
+.choice.is-selected,
+.choice[aria-pressed="true"] {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+}
+
+/* --- Cards ------------------------------------------------------------------ */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.card:hover {
+  border-color: var(--color-text-muted);
+}
+
+.card__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-icon-bg);
+}
+
+.card__title {
+  font-size: var(--text-md);
+  font-weight: var(--font-medium);
+}
+
+/* Card with a grey media area on top (bento style). */
+.card--media {
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+
+.card__media {
+  position: relative;
+  min-height: 9rem;
+  background: var(--color-surface);
+}
+
+.card__media .tag {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+}
+
+.card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+/* Coloured promo tiles. */
+.tile {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+}
+
+.tile--info {
+  background: var(--color-info-bg);
+}
+
+.tile--warning {
+  background: var(--color-warning-bg);
+}
+
+/* Dark hero block. */
+.hero-dark {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--color-dark);
+  color: var(--color-white);
+}
+
+.hero-dark .text-secondary {
+  color: var(--color-on-dark-secondary);
+}
+
+/* --- Alerts / banners ------------------------------------------------------- */
+
+.alert {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  background: var(--color-surface);
+}
+
+.alert--danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  border-left: 3px solid var(--color-danger);
+}
+
+.alert--success {
+  background: var(--color-success-bg);
+}
+
+.alert--info {
+  background: var(--color-info-bg);
+}
+
+.alert--warning {
+  background: var(--color-warning-bg);
+  border-left: 3px solid var(--color-warning);
+}
+
+/* --- Progress bar ----------------------------------------------------------- */
+
+.progress {
+  display: flex;
+  gap: 2px;
+  height: 0.75rem;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.progress__bar {
+  background: var(--color-success);
+}
+
+.progress__bar--pending {
+  background: var(--color-warning);
+}
+
+/* --- Dialog / bottom sheet -------------------------------------------------- */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--color-overlay);
+}
+
+.dialog {
+  position: relative;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--color-white);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Drag handle shown on the mobile bottom sheet. */
+.dialog::before {
+  content: "";
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  width: 2.25rem;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  transform: translateX(-50%);
+}
+
+.dialog__close {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  display: none;
+}
+
+.dialog__title {
+  font-size: var(--text-xl);
+  font-weight: var(--font-medium);
+}
+
+.dialog__description {
+  margin-top: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.dialog__body {
+  margin-block: var(--space-6);
+}
+
+.dialog__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
+.dialog__actions .btn {
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .dialog-backdrop {
+    align-items: center;
+    padding: var(--space-4);
+  }
+
+  .dialog {
+    max-width: 37.5rem;
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
+  }
+
+  .dialog::before {
+    display: none;
+  }
+
+  .dialog__close {
+    display: inline-flex;
+  }
+
+  .dialog__actions {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+  }
+
+  .dialog__actions .btn {
+    width: auto;
+  }
+}
+
+/* --- Account menu (avatar in the header) ------------------------------------ */
+
+.menu {
+  position: relative;
+}
+
+.menu__trigger {
+  position: relative;
+  display: flex;
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+}
+
+.menu__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.menu__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 20;
+  min-width: 15rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+  box-shadow: var(--shadow-lg);
+}
+
+.menu__header {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.menu__item {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu__item:hover,
+.menu__item.is-active {
+  background: var(--color-surface);
+}
+
+/* ☰ on phones: the page links in a full-width panel under the header. On wide
+   screens the links are in the header itself and ☰ is hidden. */
+.menu--nav .menu__panel {
+  position: fixed;
+  top: var(--header-h);
+  left: 0;
+  right: 0;
+  max-height: calc(100vh - var(--header-h)); /* browsers without dvh */
+  max-height: calc(100dvh - var(--header-h));
+  overflow-y: auto;
+  padding: var(--space-2) var(--gutter) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
+.menu--nav .menu__trigger {
+  align-items: center;
+  justify-content: center;
+}
+
+.menu--nav .menu__item {
+  padding-block: var(--space-3);
+}
+
+.menu--nav[open] .menu__trigger {
+  background: var(--color-grey-base);
+}
+
+.menu--nav .menu__icon-close,
+.menu--nav[open] .menu__icon-open {
+  display: none;
+}
+
+.menu--nav[open] .menu__icon-close {
+  display: inline;
+}
+
+@media (min-width: 768px) {
+  .menu--nav {
+    display: none;
+  }
+}
+
+/* Rendered Markdown. */
+.prose {
+  overflow-wrap: anywhere;
+}
+
+.prose > * + * {
+  margin-top: var(--space-3);
+}
+
+.prose ul,
+.prose ol {
+  margin-block: 0;
+  padding-left: var(--space-6);
+}
+
+.prose li + li {
+  margin-top: var(--space-1);
+}
+
+.prose blockquote {
+  margin-inline: 0;
+  padding-left: var(--space-4);
+  border-left: 3px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.prose figure {
+  margin-inline: 0;
+  text-align: center;
+}
+
+.prose figure img {
+  max-width: 100%;
+  height: auto;
+}
+
+.prose figcaption {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* Footnotes: the markdown "footnotes" extension. */
+.prose .footnote {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.prose .footnote hr {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.prose .footnote-ref,
+.prose .footnote-backref {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+
+/* Course text at reading size: headings and callouts (definitions, examples…). */
+.prose h2 {
+  margin-top: var(--space-8);
+  font-size: var(--text-xl);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-tight);
+}
+
+.prose h3 {
+  margin-top: var(--space-6);
+  font-size: var(--text-lg);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-tight);
+}
+
+.prose--longread > * + * {
+  margin-top: var(--space-4);
+}
+
+.prose .callout {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-grey-aux);
+  color: var(--color-text);
+}
+
+.prose .callout--key {
+  border-color: transparent;
+  border-left: 3px solid var(--color-link);
+  background: var(--color-info-bg);
+}
+
+.prose .callout > * + * {
+  margin-top: var(--space-2);
+}
+
+/* The part's opening box (Контекст, Задача лонгрида). */
+.intro-box {
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-grey-aux);
+}
+
+
+/* --- Sign-in page ------------------------------------------------------------ */
+
+.auth {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.auth__form-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--gutter);
+}
+
+.auth__logo img {
+  height: 2.25rem;
+  width: auto;
+}
+
+.auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 32.5rem;
+  margin-block: auto;
+  margin-inline: auto;
+}
+
+.auth__footer {
+  text-align: center;
+}
+
+.auth__aside {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .auth {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .auth__aside {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: var(--space-2);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .auth__aside img {
+    width: 50%;
+    opacity: 0.85;
+  }
+}
+
+/* --- Utilities -------------------------------------------------------------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* --- Math (KaTeX) ------------------------------------------------------------ */
+
+/* Long display formulas scroll inside their own box on phones, never the page. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: var(--space-1);
+}
+
+.katex {
+  font-size: 1.1em;
+  /* .prose breaks long words anywhere; inside a formula that breaks KaTeX's own
+     layout (subscripts, matrices), in Safari above all. */
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* KaTeX draws arrows and wide accents (\vec, \overrightarrow) as SVG in a box of
+   zero width: the reset's max-width: 100% would squash them to nothing. */
+.katex svg {
+  max-width: none;
+}
+

@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Стайлгайд{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* Layout helpers for this page only; components come from base.css. */
+  .sg-intro { margin-bottom: var(--space-8); }
+  .sg-section { padding-block: var(--space-8); border-top: 1px solid var(--color-border); }
+  .sg-section > .h2 { margin-bottom: var(--space-6); }
+  .sg-subtitle { margin-block: var(--space-6) var(--space-3); font-size: var(--text-sm); color: var(--color-text-muted); }
+  .sg-swatches { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+  .sg-swatch__color { height: 4rem; border-radius: var(--radius-sm); border: 1px solid var(--color-border); }
+  .sg-swatch code { display: block; margin-top: var(--space-2); font-size: var(--text-xs); }
+  .sg-scale { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }
+  .sg-scale code { display: block; margin-top: var(--space-2); font-size: var(--text-xs); }
+  .sg-space { height: 1.5rem; background: var(--color-accent-violet); }
+  .sg-radius { width: 4rem; height: 4rem; border: 1px solid var(--color-border); background: var(--color-surface); }
+  .sg-logos { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }
+  .sg-logos img { height: 3rem; width: auto; }
+  .sg-logos .sg-dark { padding: var(--space-4); border-radius: var(--radius-sm); background: var(--color-dark); }
+  .sg-form { max-width: 32.5rem; }
+  .sg-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="stack sg-intro">
+  <h1 class="h1">Стайлгайд</h1>
+  <p class="text-secondary">Токены и компоненты интерфейса. Всё, что есть в интерфейсе.</p>
+</div>
+
+{# --- Colours --------------------------------------------------------------- #}
+<section class="sg-section" id="colors">
+  <h2 class="h2">Цвета</h2>
+  {% for group_name, colors in color_groups %}
+    <h3 class="sg-subtitle">{{ group_name }}</h3>
+    <div class="sg-swatches">
+      {% for var, usage in colors %}
+        <div class="sg-swatch">
+          <div class="sg-swatch__color" style="background: var({{ var }})"></div>
+          <code>{{ var }}</code>
+          <span class="text-xs text-secondary">{{ usage }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</section>
+
+{# --- Typography ------------------------------------------------------------ #}
+<section class="sg-section" id="typography">
+  <h2 class="h2">Типографика</h2>
+  <div class="stack">
+    <p class="h1">Заголовок страницы — Graphik Semibold 32</p>
+    <p class="h2">Заголовок раздела — Graphik Semibold 24</p>
+    <p class="h3">Заголовок карточки — Graphik Semibold 18</p>
+    <p style="font-weight: var(--font-medium)">Выделение — Graphik Medium 16</p>
+    <p>Основной текст — Graphik Regular 16. Съешь же ещё этих мягких французских булок, да выпей чаю.</p>
+    <p class="text-sm text-secondary">Второстепенный текст — Graphik Regular 14</p>
+    <p class="text-sm text-accent">Акцентный текст — Graphik Regular 14, одно предложение, которое нельзя пропустить</p>
+    <p class="text-xs text-muted">Подпись — Graphik Regular 12</p>
+    <p>Ссылка в тексте: <a href="#">аксиомы векторного пространства</a></p>
+    <p class="text-sm text-secondary">Форматы: {% now "SHORT_DATE_FORMAT" %} · {{ 1234.5|floatformat:1 }} · {% now "j E Y, H:i" %}</p>
+  </div>
+</section>
+
+{# --- Spacing and radii ----------------------------------------------------- #}
+<section class="sg-section" id="spacing">
+  <h2 class="h2">Отступы и скругления</h2>
+  <h3 class="sg-subtitle">Отступы (сетка 4px)</h3>
+  <div class="sg-scale">
+    {% for s in spaces %}
+      <div><div class="sg-space" style="width: var(--space-{{ s }})"></div><code>--space-{{ s }}</code></div>
+    {% endfor %}
+  </div>
+  <h3 class="sg-subtitle">Скругления</h3>
+  <div class="sg-scale">
+    {% for r in radii %}
+      <div><div class="sg-radius" style="border-radius: var(--radius-{{ r }})"></div><code>--radius-{{ r }}</code></div>
+    {% endfor %}
+  </div>
+</section>
+
+{# --- Logos ------------------------------------------------------------------ #}
+<section class="sg-section" id="logos">
+  <h2 class="h2">Логотипы</h2>
+  <div class="sg-logos">
+    <img src="{% static 'img/logo-short.svg' %}" alt="ЦУ">
+    <img src="{% static 'img/logo-full.svg' %}" alt="Центральный университет">
+    <span class="sg-dark"><img src="{% static 'img/logo-short-light.svg' %}" alt="ЦУ"></span>
+    <span class="sg-dark"><img src="{% static 'img/logo-full-light.svg' %}" alt="Центральный университет"></span>
+  </div>
+</section>
+
+{# --- Buttons --------------------------------------------------------------- #}
+<section class="sg-section" id="buttons">
+  <h2 class="h2">Кнопки</h2>
+  <div class="row">
+    <button class="btn btn--primary" type="button">Продолжить</button>
+    <button class="btn btn--secondary" type="button">К упражнениям</button>
+    <button class="btn btn--ghost" type="button">Позже</button>
+    <button class="btn btn--primary" type="button" disabled>Недоступно</button>
+  </div>
+  <h3 class="sg-subtitle">Размеры</h3>
+  <div class="row">
+    <button class="btn btn--primary btn--sm" type="button">Маленькая</button>
+    <button class="btn btn--primary" type="button">Обычная</button>
+    <button class="btn btn--primary btn--lg" type="button">Большая</button>
+    <button class="icon-btn" type="button" aria-label="Закрыть">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </div>
+  <h3 class="sg-subtitle">На тёмном фоне</h3>
+  <div class="hero-dark">
+    <div class="row">
+      <button class="btn btn--light" type="button">К материалам</button>
+      <button class="btn btn--outline-light" type="button">Позже</button>
+    </div>
+  </div>
+  <h3 class="sg-subtitle">Во всю ширину</h3>
+  <div class="sg-form"><button class="btn btn--primary btn--lg btn--block" type="button">Проверить ответ</button></div>
+</section>
+
+{# --- Chips and tabs -------------------------------------------------------- #}
+<section class="sg-section" id="chips">
+  <h2 class="h2">Чипсы и вкладки</h2>
+  <div class="chips">
+    <button class="chip is-active" type="button">Теория</button>
+    <button class="chip" type="button">Упражнения</button>
+    <button class="chip chip--attention" type="button">Шаг 2<span class="chip__dot" aria-hidden="true"></span></button>
+    <button class="chip chip--sm" type="button">Маленький</button>
+  </div>
+  <h3 class="sg-subtitle">Вкладки</h3>
+  <div class="tabs">
+    <a class="tabs__tab is-active" href="#">Главная</a>
+    <a class="tabs__tab" href="#">Материалы</a>
+  </div>
+</section>
+
+{# --- Tags ------------------------------------------------------------------ #}
+<section class="sg-section" id="tags">
+  <h2 class="h2">Теги и статусы</h2>
+  <div class="row">
+        <span class="tag tag--success">верно</span>
+    <span class="tag tag--warning">частично верно</span>
+    <span class="tag tag--danger">неверно</span>
+    <span class="tag tag--info">информация</span>
+    <span class="tag tag--soft">мягкий</span>
+    <span class="tag tag--accent">акцент</span>
+  </div>
+</section>
+
+{# --- Forms ----------------------------------------------------------------- #}
+<section class="sg-section" id="forms">
+  <h2 class="h2">Формы</h2>
+  <form class="stack sg-form" onsubmit="return false">
+    <div class="field">
+      <label class="field__label" for="sg-answer">Ответ</label>
+      <input class="input" id="sg-answer" placeholder="Например, -1">
+      <span class="field__help">Можно писать дроби, sqrt и pi.</span>
+    </div>
+    <div class="field">
+      <label class="field__label" for="sg-wrong">С ошибкой</label>
+      <input class="input" id="sg-wrong" value="(1; -2" aria-invalid="true">
+      <span class="field__error">Не хватает закрывающей скобки.</span>
+    </div>
+    <div class="field">
+      <label class="field__label" for="sg-text">Развёрнутый ответ</label>
+      <textarea class="textarea" id="sg-text" placeholder="Markdown и формулы в $…$"></textarea>
+    </div>
+    <div class="field">
+      <label class="field__label" for="sg-select">Выбор из списка</label>
+      <select class="select" id="sg-select"><option>Раздел 1</option><option>Раздел 2</option></select>
+    </div>
+    <fieldset class="field">
+      <legend class="field__label">Флажки</legend>
+      <label class="check"><input type="checkbox" checked> коммутативность</label>
+      <label class="check"><input type="checkbox"> ассоциативность</label>
+    </fieldset>
+    <fieldset class="field">
+      <legend class="field__label">Карточки-переключатели</legend>
+      <div class="radio-cards">
+        <label class="radio-card"><input type="radio" name="sg-r" checked><span>Является<span class="radio-card__hint">Все восемь аксиом выполняются</span></span></label>
+        <label class="radio-card"><input type="radio" name="sg-r"><span>Не является<span class="radio-card__hint">Есть контрпример</span></span></label>
+      </div>
+    </fieldset>
+    <div class="sg-choices">
+      <button class="choice is-selected" type="button">А</button>
+      <button class="choice" type="button">Б</button>
+      <button class="choice" type="button">В</button>
+    </div>
+  </form>
+</section>
+
+{# --- Cards ----------------------------------------------------------------- #}
+<section class="sg-section" id="cards">
+  <h2 class="h2">Карточки</h2>
+  <div class="grid">
+    <a class="card" href="#">
+      <span class="card__meta">Раздел 2</span>
+      <span class="card__title">n-мерные векторы</span>
+      <span class="text-sm text-secondary">Сложение векторов и умножение на скаляр.</span>
+    </a>
+    <div class="card card--media">
+      <div class="card__media"><span class="tag tag--accent">Упражнение 3</span></div>
+      <div class="card__body">
+        <span class="card__title">Четыре шага</span>
+        <span class="text-sm text-secondary">Каждый следующий шаг открывается, когда решён предыдущий.</span>
+      </div>
+    </div>
+    <div class="tile tile--info">Подсказка: посмотри определение векторного пространства.</div>
+    <div class="tile tile--warning">Решение откроется после трёх попыток.</div>
+  </div>
+</section>
+
+{# --- Alerts and progress --------------------------------------------------- #}
+<section class="sg-section" id="alerts">
+  <h2 class="h2">Сообщения и прогресс</h2>
+  <div class="stack">
+    <div class="alert">Нейтральное сообщение.</div>
+    <div class="alert alert--info">Диалоги с ИИ сохраняются для исследования.</div>
+    <div class="alert alert--success">Верно! Шаг решён.</div>
+    <div class="alert alert--warning">Осталось два упражнения.</div>
+    <div class="alert alert--danger">Неверно. Попробуй ещё раз или спроси ассистента.</div>
+    <div class="progress" role="img" aria-label="Пройдено 1 раздел из 4, 1 начат">
+      <div class="progress__bar" style="width: 25%"></div>
+      <div class="progress__bar progress__bar--pending" style="width: 25%"></div>
+    </div>
+  </div>
+</section>
+
+{# --- Longread text --------------------------------------------------------- #}
+<section class="sg-section" id="longread">
+  <h2 class="h2">Текст лонгрида</h2>
+  <h3 class="sg-subtitle">Вводный блок (.intro-box)</h3>
+  <div class="intro-box prose" data-math>
+    <p><strong>Контекст.</strong> Объекты совершенно разной природы могут обладать одними и теми же свойствами: например, числа ($5;\ 7{,}1$) и функции ($y = x^2$).</p>
+  </div>
+  <h3 class="sg-subtitle">Заголовки и выноски (.prose--longread, .callout, .callout--key)</h3>
+  <div class="prose prose--longread" data-math>
+    <h2>Операции над векторами</h2>
+    <p>Определим операции сложения векторов и умножения вектора на скаляр.</p>
+    <blockquote class="callout callout--key">
+      <p><strong>Определение 3.</strong> <em>Сумма</em> векторов $\mathbf{v}, \mathbf{w} \in \mathbb{R}^n$ задаётся как поэлементная сумма: $\mathbf{v} + \mathbf{w} = (v_1 + w_1;\, \ldots;\, v_n + w_n)$.</p>
+    </blockquote>
+    <blockquote class="callout">
+      <p><strong>Пример 2.</strong> $\mathbf{u} = (3;\,1)$, $\mathbf{v} = (1;\,2)$, тогда $\mathbf{u} + \mathbf{v} = (4;\,3)$.</p>
+    </blockquote>
+    <h3>Свойства операций</h3>
+    <p>Проверим те же восемь свойств для векторов.</p>
+  </div>
+</section>
+
+{# --- Dialog ---------------------------------------------------------------- #}
+<section class="sg-section" id="dialog">
+  <h2 class="h2">Диалог</h2>
+  <p class="text-sm text-secondary" style="margin-bottom: var(--space-4)">Загружается через HTMX; на телефоне открывается снизу.</p>
+  <button class="btn btn--secondary" type="button" hx-get="{% url 'styleguide:dialog' %}" hx-target="#dialog-root">Открыть диалог</button>
+</section>
+
+{# --- Math ------------------------------------------------------------------ #}
+<section class="sg-section" id="math">
+  <h2 class="h2">Формулы (KaTeX)</h2>
+  <div class="prose" data-math>
+    <p>Строчная формула: длина вектора $\|\vec a\| = \sqrt{a_1^2 + a_2^2 + \dots + a_n^2}$, а скалярное произведение $\langle \vec a, \vec b \rangle = \sum_{i=1}^n a_i b_i$.</p>
+    <p>Выносная формула с номером:</p>
+    <p>$$\cos\varphi = \frac{\langle \vec a, \vec b \rangle}{\|\vec a\| \, \|\vec b\|} \tag{3}$$</p>
+    <p>Длинная выносная формула прокручивается внутри своего блока, а не вся страница:</p>
+    <p>$$\|\vec a + \vec b\|^2 = \langle \vec a + \vec b, \vec a + \vec b \rangle = \|\vec a\|^2 + 2\langle \vec a, \vec b \rangle + \|\vec b\|^2 \le \|\vec a\|^2 + 2\|\vec a\|\,\|\vec b\| + \|\vec b\|^2 = (\|\vec a\| + \|\vec b\|)^2$$</p>
+    <p>Матрица: $\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}$, вектор в $\mathbb{R}^n$: $\vec x = (x_1; x_2; \ldots; x_n)$.</p>
+  </div>
+</section>
+{% endblock %}

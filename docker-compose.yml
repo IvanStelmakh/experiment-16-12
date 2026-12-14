@@ -1,0 +1,21 @@
+# Local development: PostgreSQL only. The Django app runs on the host with `uv run`.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: efe
+      POSTGRES_USER: efe
+      POSTGRES_PASSWORD: efe
+    ports:
+      # Local machine only. 5434 by default so it does not clash with ai-edu-exp (5433) or another PostgreSQL (5432).
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U efe -d efe"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

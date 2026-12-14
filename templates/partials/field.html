@@ -1,0 +1,14 @@
+{# One form field: label, control, help text and errors. Pass `field`. #}
+{% if field.is_hidden %}{{ field }}{% else %}
+<div class="field">
+  {% if field.widget_type == "checkbox" %}
+    <label class="check">{{ field }} {{ field.label }}</label>
+  {% else %}
+    <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+  {% endif %}
+  {% if field.help_text %}<span class="field__help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>{% endif %}
+  {# The id is the one Django's aria-describedby on an invalid widget points at. #}
+  {% if field.errors %}<span class="field__error" id="{{ field.auto_id }}_error" role="alert">{{ field.errors|join:" " }}</span>{% endif %}
+</div>
+{% endif %}
