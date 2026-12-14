@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 110" role="img" aria-labelledby="title">
+  <title id="title">Числовая прямая с отмеченными числами −2, ½, √2 и π</title>
+  <g fill="none" stroke="#20252b" stroke-width="2">
+    <path d="M25 67H608m-10-6 10 6-10 6"/>
+    <path d="M61 62v10m73-10v10m73-10v10m73-10v10m73-10v10m73-10v10m73-10v10m73-10v10"/>
+    <path d="M134 67V37m182.5 30V37m66.7 30V37m126.1 30V37" stroke-width="1"/>
+  </g>
+  <g fill="#20252b">
+    <circle cx="134" cy="67" r="4"/><circle cx="316.5" cy="67" r="4"/>
+    <circle cx="383.2" cy="67" r="4"/><circle cx="509.3" cy="67" r="4"/>
+  </g>
+  <g fill="#20252b" font-family="serif" font-size="20" text-anchor="middle">
+    <text x="134" y="29">−2</text><text x="316.5" y="29">½</text>
+    <text x="383.2" y="29">√2</text><text x="509.3" y="29">π</text>
+    <text x="61" y="94">−3</text><text x="134" y="94">−2</text>
+    <text x="207" y="94">−1</text><text x="280" y="94">0</text>
+    <text x="353" y="94">1</text><text x="426" y="94">2</text>
+    <text x="499" y="94">3</text><text x="572" y="94">4</text>
+    <text x="622" y="73">ℝ</text>
+  </g>
+</svg>

@@ -17,7 +17,7 @@ Guiding principles:
 
 1. **Simple.** Two screens, no exam, no skills, no levels, no teacher view. Analysis happens on exported data.
 2. **Practice only.** Exercises are practice: students try as many times as they need, and nothing is graded as a test.
-3. **Real AI.** Both assistants and the grading of free-form answers use Claude through the Anthropic API.
+3. **Real AI.** Both assistants and the grading of free-form answers use OpenAI through the Responses API.
 4. **The assistants help students think, not copy.** On an unsolved exercise they give hints and ask questions, never the answer.
 5. **Content lives in markdown files.** The files in `content/` are the source of truth; the database is filled from them by `import_content`.
 6. **Everything is recorded.** Page views, answers, attempts and conversations are stored with times, for the experiment's analysis.
@@ -52,7 +52,8 @@ content/
   intro.md          the longread's title and opening box (Контекст, Задача лонгрида)
   definitions.md    the key definitions shown on the main screen
   1.md … 4.md       one file per section: the section's text
-  problems.md       all exercises, numbered, each with its section and answer(s)
+  problems/
+    1.md … 4.md     exercises for each section, with a matching раздел: N line
   img/              figures (SVG), converted from the TikZ pictures
 ```
 
@@ -62,7 +63,7 @@ content/
 
 ### Definitions (`definitions.md`)
 
-One `## Name` per key definition, followed by its text (markdown with LaTeX), word for word from the longread's `Def` blocks. Which definitions go here is decided when the content is converted (step 2); the candidates are the seven `Def` blocks: n-мерный вектор, ℝⁿ, сумма векторов, произведение вектора на скаляр, нулевой вектор, векторное пространство, скалярное произведение.
+One `## Name` per key definition, followed by its text (markdown with LaTeX), word for word from the longread's `Def` blocks. The main screen includes all seven `Def` blocks: n-мерный вектор, ℝⁿ, сумма векторов, произведение вектора на скаляр, нулевой вектор, векторное пространство, скалярное произведение.
 
 ### Sections (`1.md` … `4.md`)
 
@@ -71,15 +72,15 @@ One `## Name` per key definition, followed by its text (markdown with LaTeX), wo
 - Definitions, examples and notes are blockquotes that start with a bold label (`> **Определение 3.**`, `> **Пример 2.**`, `> **Замечание.**`), styled as callouts; definitions are highlighted.
 - Tables are markdown tables; figures are `![](img/…)` with an italic caption line `*Рисунок N. …*`.
 - Coloured text in the LaTeX (`\colora{…}`, `\textcolor`) becomes bold, unless the colour carries meaning (then a note to the user before deciding).
-- **Splitting examples from exercises.** In the LaTeX, the exercises are worked examples (`Ex`) with their solutions. The worked examples that become exercises leave the section text; their solutions go to `problems.md`, cut into **steps** that follow the solution's own course, so the student solves the problem bit by bit instead of facing it whole. Some examples stay in the text, so students see the method before trying it. The split and the steps are proposed in step 2 and approved by the user before the import. Starting point:
+- **Splitting examples from exercises.** In the LaTeX, the exercises are worked examples (`Ex`) with their solutions. The worked examples that become exercises leave the section text; their solutions go to the corresponding file in `content/problems/`, cut into **steps** that follow the solution's own course, so the student solves the problem bit by bit instead of facing it whole. Some examples stay in the text, so students see the method before trying it. The split and the steps are proposed in step 2 and approved by the user before the import. The approved split:
   - Section 1: the operation $x \oplus y = \frac{x+y}{2}$ becomes an exercise with a step per property (commutativity, associativity, a neutral element, an opposite element).
-  - Section 2: the `Pb` block («Самостоятельно проверь оставшиеся четыре свойства…») becomes an exercise with a step per property.
+  - Section 2: the `Pb` block («Самостоятельно проверь оставшиеся четыре свойства…») becomes an exercise with a step per property and newly written reference proofs.
   - Section 3, «Примеры»: the first example ($V = [-1; 1]$) stays worked; the others ($\alpha \odot x = \alpha^2 x$, $\{(x; 2x)\}$, $2\times2$ matrices, polynomials of degree ≤ 2, of degree exactly 2, $x \oplus y = x+y+1$) become exercises whose steps follow the longread's algorithm: Шаг 1 (the operations stay in $V$), Шаг 2 (neutral and opposite elements, multiplication by one), Шаг 3 (the other axioms, as far as the example checks them), then the conclusion «является / не является». Where the example stops early (an axiom fails), its steps stop there too and lead to the conclusion. A step may be split further where the example does several things at once (e.g. finding $e$, then $-x$, in the last example).
   - The course team may add more problems later; the format allows it.
 
-### Problems (`problems.md`)
+### Problems (`problems/1.md` … `problems/4.md`)
 
-All problems in one file, separated by `---`, in the order they are shown within each section:
+Each section has an editable Markdown file. Put problems in display order, separated by `---`. A section without exercises has an empty file. To add exercises, append or insert blocks with unused positive numbers in that section, then rerun the import. Keep existing problem and step numbers stable to preserve progress.
 
 ```
 ## Задача 3
@@ -116,10 +117,10 @@ All problems in one file, separated by `---`, in the order they are shown within
 ...
 ```
 
-- **`раздел: N`** places the problem after section N. Problems are shown in file order.
+- **`раздел: N`** must match the section number in the filename. Problems are shown in file order.
 - **One answer or steps.** A problem has either one `### Ответ` (with `### Решение`) or steps `### Шаг 1. Title`, `### Шаг 2. Title`, … numbered in order. Each step has its own prompt (markdown with LaTeX), `#### Ответ` and `#### Решение`. The steps are shown one at a time: a step appears once the previous one is solved, and the earlier steps stay visible above it with the student's solved answers. A problem is solved when its last step is.
 - **Answer types** (as in ai-edu-exp, without the vector board):
-  - `тип: число`: a number or expression in SymPy syntax (`23/14`, `sqrt(61)`); checked automatically.
+  - `тип: число`: checked automatically. Reference answers use a restricted subset of SymPy syntax with real numbers, arithmetic and powers, `pi`, `sqrt`, `Rational`, `sin`, `cos` and `tan`. Write reference decimals with a point. Examples include `23/14`, `sqrt(61)` and `Rational(1, 2)`.
   - `тип: вектор`: components separated by «;» (`(8; 4)`); checked automatically.
   - `тип: выбор`: options as a checklist, the correct ones ticked; checked automatically.
   - `тип: развёрнутый`: explanations and proofs; graded by the AI against the reference answer and the solution. A short reference answer follows the type line.
@@ -171,7 +172,7 @@ As in ai-edu-exp:
 
 ## AI assistants
 
-Claude through the official Anthropic Python SDK; model names are settings (`ASSISTANT_MODEL`, `GRADER_MODEL`).
+Use the OpenAI Responses API through the official Python SDK with `store: false`. The app stores the study records in its own database. Model names are settings (`ASSISTANT_MODEL`, `GRADER_MODEL`).
 
 ### Section assistant (materials screen)
 
@@ -188,7 +189,7 @@ Claude through the official Anthropic Python SDK; model names are settings (`ASS
 ### Both assistants
 
 - **Streaming:** the question is posted with `fetch` and the reply read as server-sent events, then replaced by the finished message rendered as markdown on the server, with KaTeX. One question in flight per student. A failed reply stores nothing and puts the question back in the field.
-- The model sees the last 20 messages; a question is up to 2000 characters. Prompt caching for the system prompt and the material. Effort `low`.
+- The model sees the last 20 messages; a question is up to 2000 characters. Put stable instructions and material first in the request so OpenAI can reuse the prompt prefix. Set reasoning effort to `low`.
 - A permanent line at the bottom of each panel tells students that their conversations are stored for the study.
 
 ### Grading free-form answers
@@ -238,7 +239,7 @@ The interface is Russian, «ты»; strings are written directly in templates an
 ### Stack
 
 - Python 3.12 + Django 5.2, server-rendered templates with HTMX; PostgreSQL; uv; Docker.
-- The Anthropic Python SDK; server-sent events for streaming.
+- The OpenAI Python SDK; server-sent events for streaming.
 - SymPy for number and vector answers.
 - Markdown with math kept intact for KaTeX; HTML sanitised with nh3. Text written by students or the AI is rendered without images, ids or classes.
 
@@ -263,8 +264,8 @@ Copied, adapted and trimmed; never linked or imported from the other repository.
 | Problem and answer parsing (answer types, choice lists, warnings with file and line) | `apps/content/parsing.py` | Rewritten around the simpler format and steps; module, parts, skills and plan parsing left out |
 | Answer checking with SymPy and the app's own parser | `apps/learning/checking.py` | Works per step |
 | Answer handling: attempts, double-tap guard, drafts in the browser, photos | `apps/learning/answers.py`, `static/js/app.js` | Per step, with steps revealed one at a time; vector board left out |
-| AI grading, AI usage and limits | `apps/ai/grading.py`, `usage.py`, `models.py` | Per step |
-| Section assistant with streaming | `apps/ai/assistant.py`, the panel's JS and templates | Exam and board code left out; the general assistant added |
+| AI grading, AI usage and limits | `apps/ai/grading.py`, `usage.py`, `models.py` | Grade per step and adapt the API calls and usage accounting to OpenAI |
+| Section assistant with streaming | `apps/ai/assistant.py`, the panel's JS and templates | Adapt streaming to the Responses API and share the transport with the general assistant |
 | Problem tiles and «Предыдущее» / «Следующее» navigation | the exam screen (`exam_work.html`, its CSS) | Per section, with the exercises' statuses; exam logic left out |
 | Accounts: login form with the lockout | `apps/accounts/` | Username instead of email |
 
@@ -283,7 +284,7 @@ Not copied: the roadmap, skills and levels, the exam and its results, «Итог
 ## Build order
 
 1. ✅ Project setup: git, uv, Django, PostgreSQL in Docker, the design kit, KaTeX and HTMX, the style guide page, accounts with the lockout, `create_students`; the materials moved to `course materials/`.
-2. Content: convert the LaTeX into `content/` (the examples/exercises split approved by the user first; TikZ figures as SVG); the data model, `import_content`, the read-only admin.
+2. ✅ Content: convert the LaTeX into `content/` (the examples/exercises split approved by the user first; TikZ figures as SVG); the data model, `import_content`, the read-only admin.
 3. The main screen and the materials screen: intro, definitions, sections with statuses, the phone layout, page views recorded. Exercises without answer fields yet.
 4. Exercises: answer fields per step with live previews, steps revealed one at a time, automatic checking, AI grading of free-form answers and photos, attempts, AI usage and limits, section progress.
 5. The section assistant: panel, streaming, hint-only behaviour, limits.
@@ -292,5 +293,4 @@ Not copied: the roadmap, skills and levels, the exam and its results, «Итог
 
 ## Open questions
 
-- The examples/exercises split and which definitions go on the main screen: proposed in step 2.
 - The git remote (GitHub or the university's): needed only when we first push.

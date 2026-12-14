@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django_htmx",
     "apps.core",
+    "apps.content",
     "apps.accounts",
     "apps.styleguide",
 ]
@@ -131,14 +132,9 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
-# Content (SPEC.md → "Content"). Only its img/ folders are served, under
-# static/content/…: the markdown files hold the answers and solutions.
+# Only content/img/ is served. The Markdown holds answers and solutions.
 CONTENT_DIR = BASE_DIR / "content"
-STATICFILES_DIRS += [
-    (f"content/{path.relative_to(CONTENT_DIR).as_posix()}", path)
-    for path in sorted(CONTENT_DIR.glob("**/img"))
-    if path.is_dir()
-]
+STATICFILES_DIRS += [("content/img", CONTENT_DIR / "img")]
 
 # Hashed, compressed file names (and a manifest from collectstatic) outside DEBUG.
 # Tests pin the plain backend (tests/conftest.py) and check static references separately.
@@ -158,9 +154,9 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 # --- AI (SPEC.md → "AI assistants") --------------------------------------------
 
-ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", default="")
-ASSISTANT_MODEL = env("ASSISTANT_MODEL", default="claude-sonnet-5-5")
-GRADER_MODEL = env("GRADER_MODEL", default="claude-sonnet-5-5")
+OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
+ASSISTANT_MODEL = env("ASSISTANT_MODEL", default="gpt-6.1-terra")
+GRADER_MODEL = env("GRADER_MODEL", default="gpt-6.1-terra")
 # Assistant messages a student may send per day.
 ASSISTANT_DAILY_MESSAGES = env.int("ASSISTANT_DAILY_MESSAGES", default=100)
 # Free-form answers the AI may grade per student per day (each is a paid call).

@@ -1,6 +1,6 @@
 # Education Format Experiment
 
-About 30 students study the longread «Векторные пространства» on this platform, with step-by-step exercises and two AI assistants, while a control group takes the same topic as a lecture; the groups are compared outside the platform. Django + HTMX + PostgreSQL, Claude through the Anthropic API.
+About 30 students study the longread «Векторные пространства» on this platform, with step-by-step exercises and two AI assistants, while a control group takes the same topic as a lecture; the groups are compared outside the platform. Django + HTMX + PostgreSQL, OpenAI through the Responses API.
 
 - `SPEC.md`: the specification and the build order.
 - `CLAUDE.md`: working rules and commands.
@@ -12,7 +12,7 @@ About 30 students study the longread «Векторные пространств
 Requirements: [uv](https://docs.astral.sh/uv/) and Docker (Docker Desktop on macOS).
 
 ```bash
-cp .env.example .env              # then set SECRET_KEY (and ANTHROPIC_API_KEY for the AI features)
+cp .env.example .env              # then set SECRET_KEY (and OPENAI_API_KEY for the AI features)
 uv sync                           # creates .venv with Python 3.12 and all dependencies
 docker compose up -d --wait       # PostgreSQL 17 on localhost:5434
 uv run python manage.py migrate
@@ -59,9 +59,9 @@ All configuration comes from environment variables (a local `.env` is read if pr
 | `POSTGRES_PORT` | `5434` | Docker Compose: host port for PostgreSQL (bound to 127.0.0.1 only) |
 | `TIME_ZONE` | `Europe/Moscow` | Time zone |
 | `LOG_LEVEL` | `INFO` | Root log level |
-| `ANTHROPIC_API_KEY` | (empty) | Anthropic API key for the assistants and grading |
-| `ASSISTANT_MODEL` | `claude-sonnet-5-5` | Model of both assistants |
-| `GRADER_MODEL` | `claude-sonnet-5-5` | Model that grades free-form answers |
+| `OPENAI_API_KEY` | (empty) | OpenAI API key for the assistants and grading |
+| `ASSISTANT_MODEL` | `gpt-6.1-terra` | Model of both assistants |
+| `GRADER_MODEL` | `gpt-6.1-terra` | Model that grades free-form answers |
 | `ASSISTANT_DAILY_MESSAGES` | `100` | Assistant messages per student per day (both assistants) |
 | `GRADING_DAILY_LIMIT` | `60` | Free-form answers graded per student per day |
 | `AI_MONTHLY_BUDGET_USD` | `50` | Spending cap for all AI calls per month, USD |
@@ -82,3 +82,14 @@ The `Dockerfile` builds the production image (uv, gunicorn with threaded workers
 ## Third-party assets
 
 Vendored into `static/`, no CDNs: HTMX (`static/js/htmx.min.js`), KaTeX (`static/vendor/katex/`, MIT, see its `LICENSE` and `VERSION`), the Graphik fonts and the Central University logos (from the university design kit, via ai-edu-exp).
+
+## Adding exercises
+
+Edit `content/problems/1.md` for section 1 or `content/problems/2.md` for section 2.
+The other sections follow the same layout. Copy an existing problem block, give it an
+unused `## Задача N` number in that file, and separate it from its neighbors with
+`---` on its own line. Keep the existing problem and step numbers when adding
+exercises. File order controls display order. A section with no exercises has an
+empty problem file. The answer formats and step structure are in [SPEC.md](SPEC.md#content).
+
+Apply the changes with `uv run python manage.py import_content content/`.

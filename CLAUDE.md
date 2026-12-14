@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Education Format Experiment (prototype): about 30 students study the longread «Векторные пространства» with exercises and two AI assistants, while a control group takes a lecture; the comparison happens outside the platform. Django + HTMX + PostgreSQL, Claude through the Anthropic API.
+Education Format Experiment (prototype): about 30 students study the longread «Векторные пространства» with exercises and two AI assistants, while a control group takes a lecture; the comparison happens outside the platform. Django + HTMX + PostgreSQL, OpenAI through the Responses API.
 
 - **SPEC.md** is the full specification. Its build order is the plan.
 - **content/** holds the longread and its exercises; its formats are in SPEC.md → "Content".
@@ -64,7 +64,7 @@ Before committing: `uv run ruff check . && uv run ruff format --check . && uv ru
 
 ## AI
 
-- Claude through the official Anthropic Python SDK. The API key (`ANTHROPIC_API_KEY`), model names and limits come from environment variables.
+- The OpenAI Responses API through the official OpenAI Python SDK. The API key (`OPENAI_API_KEY`), model names and limits come from environment variables.
 - `.env` holds local secrets and is never committed; every variable is listed in `.env.example` and the README.
 - Tests never call the real API: mock the client.
 - The section assistant gives hints, not answers, on unsolved exercises. The general assistant never sees the exercises' answers or solutions.

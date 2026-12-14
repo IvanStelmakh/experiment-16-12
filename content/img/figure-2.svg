@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 310" role="img" aria-labelledby="title">
+  <title id="title">Координатные оси и вектор из начала координат в точку A (3; 2)</title>
+  <g fill="none" stroke="#20252b" stroke-width="2.5">
+    <path d="M22 238H422m-10-6 10 6-10 6M172 288V38m-6 10 6-10 6 10"/>
+    <path d="m172 238 145-97m-12 1 12-1-5 11"/>
+  </g>
+  <g fill="none" stroke="#205ca1" stroke-width="2.5">
+    <path d="M172 238h150m0-7v14M172 238V138m-7 0h14"/>
+    <path d="M322 238V138H172" stroke-dasharray="6 5"/>
+  </g>
+  <g fill="#20252b" font-family="serif" font-size="20">
+    <text x="422" y="262">x</text><text x="186" y="46">y</text>
+    <text x="316" y="145">✱</text><text x="330" y="123">A = (3; 2)</text>
+  </g>
+  <g fill="#205ca1" font-family="serif" font-size="20">
+    <text x="298" y="267">x = 3</text><text x="111" y="145">y = 2</text>
+  </g>
+</svg>
