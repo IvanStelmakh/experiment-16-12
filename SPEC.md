@@ -1,6 +1,8 @@
 # Education Format Experiment — Specification
 
-Dec 14, 2026 · first draft
+Updated 15 December 2026 · Step 3 complete
+
+Students can read the longread, browse exercises and see the first prompt of each stepped problem. Step 4 adds answering and grading. Steps 5 and 6 activate the section and general assistants respectively.
 
 ## Overview
 
@@ -10,8 +12,8 @@ The topic is «Векторные пространства»: one longread (`cou
 
 The student journey:
 
-1. **Main screen («Главная»).** The longread's opening text (**Контекст**, **Задача лонгрида**), the key definitions, a button to the materials, and a **general AI assistant** that knows the whole longread, for questions while or after reading.
-2. **Materials screen («Материалы»).** The longread section by section; after each section's text come its exercises. A **section assistant** helps with the section's text and exercises, giving hints, not answers.
+1. **Main screen («Главная»).** Students read **Контекст** and **Задача лонгрида**, check their progress, review definitions by topic and resume the course with «К материалам». The full-width **general AI assistant** sits between the introduction and the glossary.
+2. **Materials screen («Материалы»).** Students can revisit «Введение» or choose any numbered section. On desktop they practise alongside the theory. On smaller screens they switch tabs without losing their place. The **section assistant** will offer hints on the current material.
 
 Guiding principles:
 
@@ -29,7 +31,7 @@ Guiding principles:
 | Main screen | Главная |
 | Section (`Section`): one portion of the longread | Раздел |
 | Definition (`Definition`): a key definition on the main screen | Ключевые определения |
-| Problem (`Problem`): an exercise after a section | Упражнение |
+| Problem (`Problem`), an exercise belonging to a section | Упражнение |
 | Step (`ProblemStep`): one step of a step-by-step problem, with its own prompt and answer, shown once the previous step is solved | Шаг |
 | General assistant | Спроси ИИ (on the main screen) |
 | Section assistant | Спроси ИИ (on a section's pages) |
@@ -63,7 +65,13 @@ content/
 
 ### Definitions (`definitions.md`)
 
-One `## Name` per key definition, followed by its text (markdown with LaTeX), word for word from the longread's `Def` blocks. The main screen includes all seven `Def` blocks: n-мерный вектор, ℝⁿ, сумма векторов, произведение вектора на скаляр, нулевой вектор, векторное пространство, скалярное произведение.
+Use `# Topic` for each group, then one `## Name` per expandable entry followed by its text (Markdown with LaTeX). Both topics and entries appear in file order. Each topic needs at least one entry. Older files containing only `## Name` entries still produce a single untitled list.
+
+The glossary includes all seven original definitions and additional excerpts from the longread, word for word:
+
+1. **Действительные числа** — the number line definition and the eight properties of addition and multiplication used in section 1.
+2. **Векторы** — n-мерный вектор, ℝⁿ, сумма векторов, произведение вектора на скаляр, нулевой вектор, скалярное произведение.
+3. **Векторные пространства** — the definition with all eight axioms and the three-step algorithm from section 3, including when to stop.
 
 ### Sections (`1.md` … `4.md`)
 
@@ -130,6 +138,8 @@ Each section has an editable Markdown file. Put problems in display order, separ
 
 `manage.py import_content content/` reads the files and replaces the content in the database, keeping students' progress where sections and problems still exist (matched by section number and problem number; a step by its number). Everything is parsed before anything is written, in one transaction.
 
+Adding a new exercise reopens a completed section, including one previously completed by reading alone. Keep the original opening time and existing exercise progress. Reordering exercises or importing the same content again leaves completion unchanged.
+
 - **Errors** stop the import and change nothing: a missing file, a file that doesn't follow its format, an unknown answer type, a choice answer without a correct option, a problem in an unknown section, steps out of order, a step without a prompt or an answer, or both `### Ответ` and steps in one problem.
 - **Warnings** are reported and the import goes on: a problem without a solution, number and vector answers that can't be parsed, missing images, control characters (a LaTeX backslash lost to escaping), a line with an unpaired `$`.
 
@@ -141,21 +151,34 @@ The UI is in Russian and addresses the student as «ты». The header: the logo
 
 ### Main screen («Главная»)
 
-- The longread's title and its opening box (**Контекст**, **Задача лонгрида**).
-- **«Ключевые определения»**: the definitions from `definitions.md`, as a compact list of names; clicking one unfolds its text (several can be open at once).
-- **«К материалам»**: leads to where the student is up to (the first section not finished; the first section at the start).
-- The student's progress in one line: «Пройдено разделов: X из N».
-- **The general assistant** (see "AI assistants").
+- The course cover uses the university design kit. Show the longread title, section status segments and «Пройдено разделов: X из N». Keep «К материалам» and «О лонгриде» together below the title. «К материалам» opens the first unfinished section, or the first section if all are finished.
+- **«О лонгриде»** starts expanded with the full **Контекст** and **Задача лонгрида** above the assistant. Show them side by side from 1024px and in reading order on narrower screens. Only «Понятно» saves the acknowledgement for that student. It folds the description into the visible «О лонгриде» control, brings it into view, and highlights and focuses it. Respect reduced motion. On later visits the text starts folded. Students can always reopen it. Acknowledging the intro does not affect section progress.
+- **«Спроси ИИ»** spans the cover below the introduction at all widths. In Step 3 show a disabled composer, «Скоро» and example questions. The general assistant becomes active in Step 6.
+- **«Ключевые определения»** follows the cover. Show each numbered topic as an independent list, with three columns from 1024px and stacked topics below that width. Expanding one entry moves only later entries in its own column. Students can keep several entries open at once.
 
 ### Materials screen («Материалы»)
 
-Two columns and a floating assistant, as in ai-edu-exp's reading screen:
+- **Sections:** from 768px, «Разделы» is a left sidebar that starts open beside the lesson. Its heading collapses or reopens the list. On phones the same links open in a slide-in drawer. Highlight the current item and allow free navigation. A circle marks each numbered section as unopened (empty), opened (yellow), or finished (green). Opening a numbered section without exercises finishes it. Otherwise every exercise must be solved or completed with a solution shown.
+- **«Введение»** is the first, unnumbered link in the list. At `/materials/intro/` show the same **Контекст** and **Задача лонгрида** from `intro.md` as on the home page, in one reading column. «Следующий раздел» opens the first numbered section. The introduction is always available, even after «Понятно». Visiting it leaves the home acknowledgement, the four-section progress count and the resume destination unchanged.
+- **Desktop (1024px and up):** use the available width with theory on the left (55%) and practice on the right (45%). Each pane scrolls independently under its heading. Keep exercise tiles visible. Changing exercise swaps the practice pane through HTMX and updates browser history, preserving the theory reading position. Sections without exercises use a centred reading column up to 45rem wide.
+- **Tablet and phone (below 1024px):** use full-width «Теория» / «Упражнения» tabs retaining both scroll positions, including on Back and Forward within an exercise. A pending exercise request must never override a later tab or history navigation. End theory with «К упражнениям». Hide tabs for sections without exercises. Keep wide tables and formulas scrollable within the pane.
+- **Exercises:** open the first exercise in file order by default. Display one problem at a time with numbered tiles in file order, a ring around the current tile and previous/next navigation. Tile statuses are empty (unstarted), yellow (started), green (solved) and grey-green (solution shown). Step 3 shows only statements and the first prompt. Attempts, tile progress and completion of exercise sections arrive in Step 4. End the last exercise or a theory-only section with «Следующий раздел» or «На главную» at the end of the course.
+- **URLs:** `/materials/` resumes at the first unfinished section or the first section after completion. Use stable imported numbers for `/materials/<section>/` and `/materials/<section>/exercises/<problem>/`. Display numbers follow file order.
+- **Section assistant (Step 5).** «Спроси ИИ» opens a floating panel over the text (about 26rem × 40rem) or a full-screen panel on phones. «Развернуть» enlarges the panel. «–» or Escape folds it. Each exercise has «Спросить ИИ», which opens the panel and starts the question with «Упражнение 2: ».
 
-- **Left: the list of sections**, each with a status circle: empty (not started), yellow (opened, exercises not finished), green (every exercise finished, by solving it or with a solution shown; for a section without exercises, once opened). No locks: sections can be read in any order.
-- **Right: the open section**, at a reading width (up to 45rem), with «Теория» / «Упражнения» tabs under its heading. «Теория» ends with «К упражнениям»; «Упражнения» shows one problem at a time («Упражнение 1»), each with its own URL, under a row of numbered tiles, one per problem of the section: empty (not started), yellow (started), green (solved), grey-green (finished with a solution shown), with a ring around the one on screen. The student jumps between problems in any order with the tiles or «Предыдущее упражнение» / «Следующее упражнение»; a problem left half-done keeps its progress. After the last problem: «Следующий раздел» (after the last section: «На главную»). A section without exercises has no tabs.
-- **Floating «Спроси ИИ»**: the section assistant, a panel over the text (about 26rem × 40rem, «Развернуть» for a larger one, «–» or Escape folds it). Each exercise has «Спросить ИИ», which opens the panel and starts the question with «Упражнение 2: ».
-- Every section and its exercises have their own URL.
-- On a phone the content takes the whole width; a button under the header slides in the list of sections; «Спроси ИИ» opens full screen. From 768px the list is a column.
+### Reading and progress
+
+| Student action | Recorded view | Effect on progress |
+| --- | --- | --- |
+| Open the home page | Home | None. Only «Понятно» saves the acknowledgement. |
+| Open «Введение» | Introduction | None |
+| Open a numbered section with exercises on desktop | Theory, plus an automatic view of the first exercise | Mark the section opened |
+| Follow a direct exercise link on desktop | Exercise, plus an automatic view of theory | Mark the section opened |
+| Open a section with exercises below 1024px, including via an exercise link | Only the visible tab | Mark the section opened |
+| Switch tabs or choose another exercise | The newly selected theory or exercise | Preserve the first opening time |
+| Open a numbered section without exercises | Theory | Mark the section finished |
+
+Preserve the first opening time and any existing completion time on repeat visits. Showing a prompt alone never counts as an attempt. A failed page or exercise fragment render must leave both progress and view records unchanged.
 
 ### Answering
 
@@ -184,7 +207,7 @@ Use the OpenAI Responses API through the official Python SDK with `store: false`
 
 - **Context:** the whole longread (intro, definitions, every section's text), not the exercises' answers or solutions.
 - **Behaviour:** answers questions about the material in Russian, «ты»: explanations, other examples, connections between the sections. Asked to solve one of the platform's exercises, it doesn't, and suggests asking the section assistant on that section's page.
-- **Conversation:** one per student. A panel on the main screen (a column beside the content from 1024px; under it, or full screen behind a button, on a phone).
+- **Conversation:** one per student in a full-width panel on the main screen, between the longread introduction and the definitions.
 
 ### Both assistants
 
@@ -202,7 +225,7 @@ A daily message limit per student (`ASSISTANT_DAILY_MESSAGES`, both assistants t
 
 ## Recording for the experiment
 
-- **Page views:** every view of the main screen, a section's «Теория» or «Упражнения», with the time. (Time on a page is estimated from consecutive views; no client-side tracking in version 1.)
+- **Page views:** record each successful student home, introduction, theory and exercise view with its time. Exclude staff, redirects and errors. The requested page records a deliberate view. The browser reports tab switches and any additional pane displayed automatically in split view via POST to `/materials/<section>/views/`. Mark automatic views separately for analysis. No continuous time tracking.
 - **Attempts:** every answer to every step, with its verdict, feedback and time.
 - **Solutions shown:** which step's solution each student opened, and when.
 - **Conversations:** every message of both assistants, with its time and the AI call's tokens and cost.
@@ -211,12 +234,13 @@ A daily message limit per student (`ASSISTANT_DAILY_MESSAGES`, both assistants t
 ## Data model
 
 - `Intro`: title, text (markdown). One row.
-- `Definition`: name, text (markdown), order.
+- `Definition`: topic, name, text (markdown), order.
 - `Section`: number, title, text (markdown), order.
 - `Problem`: number, section, statement, solution, order.
 - `ProblemStep`: problem, number (a problem with one answer has a single step, number 0, with no title or prompt), title, prompt, answer type, reference answer, choice options (text, correct), solution.
 - `SectionProgress`: student, section, opened at, finished at.
-- `PageView`: student, page (main, section theory, a problem), section, problem, created at.
+- `IntroAcknowledgement`: student (unique), time of the first «Понятно» submission.
+- `PageView`: student, page (main, introduction, section theory, a problem), section, problem, automatic, created at.
 - `SolutionView`: student, step, created at. One per student and step; it makes the step done.
 - `Attempt`: student, step, answer (text; options picked; photo and its type), verdict, feedback, note for the analysis, the AI call, created at.
 - `AIUsage`: user, kind (grading, section assistant, general assistant), model, tokens (input, output, cache), cost in dollars, request id, created at.
@@ -285,12 +309,12 @@ Not copied: the roadmap, skills and levels, the exam and its results, «Итог
 
 1. ✅ Project setup: git, uv, Django, PostgreSQL in Docker, the design kit, KaTeX and HTMX, the style guide page, accounts with the lockout, `create_students`; the materials moved to `course materials/`.
 2. ✅ Content: convert the LaTeX into `content/` (the examples/exercises split approved by the user first; TikZ figures as SVG); the data model, `import_content`, the read-only admin.
-3. The main screen and the materials screen: intro, definitions, sections with statuses, the phone layout, page views recorded. Exercises without answer fields yet.
-4. Exercises: answer fields per step with live previews, steps revealed one at a time, automatic checking, AI grading of free-form answers and photos, attempts, AI usage and limits, section progress.
+3. ✅ Student screens with a shared introduction, grouped definitions, a general assistant preview, responsive theory and practice panes, bookmarkable exercises, section progress and page views. Exercises show the statement and first prompt.
+4. **Next — answering exercises.** Add answer fields with live previews, reveal steps one at a time, check structured answers automatically and grade free-form answers and photos with AI. Record attempts, solution views and AI usage, enforce limits and update exercise and section completion.
 5. The section assistant: panel, streaming, hint-only behaviour, limits.
 6. The general assistant on the main screen.
 7. `export_data`, `seed_demo`, the README for deployment; polish at 375px; a test run with a few people.
 
-## Open questions
+## Repository
 
-- The git remote (GitHub or the university's): needed only when we first push.
+The Git remote `origin` points to [IvanStelmakh/experiment-16-12](https://github.com/IvanStelmakh/experiment-16-12) on GitHub. The default branch is `main`.

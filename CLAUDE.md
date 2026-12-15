@@ -7,12 +7,18 @@ Education Format Experiment (prototype): about 30 students study the longread «
 - **course materials/** holds the source (`materials.tex`, `materials.pdf`): read-only reference, not used by the app.
 - **../ai-edu-exp** is the sibling project many pieces are copied from (SPEC.md → "What is copied from ai-edu-exp"). Copy, adapt and trim; never link to it or import from it.
 
+## Current state
+
+Steps 1–3 are complete. Students can read the course and see exercise statements and first-step prompts. **Step 4 is next** and adds answers, checking, attempts and exercise completion. The section assistant is planned for Step 5. The full-width «Спроси ИИ» preview on the home page stays disabled until Step 6.
+
+The GitHub repository is [IvanStelmakh/experiment-16-12](https://github.com/IvanStelmakh/experiment-16-12). The default branch is `main`.
+
 ## Workflow
 
 - **Read SPEC.md before each new step** of the build order, and re-read the sections the step touches.
 - If something in SPEC.md is unclear or contradictory, ask before writing code. Show a plan for each step and wait for approval.
 - Decisions the user makes during a step that change the spec go into SPEC.md in the same step, so the spec always matches the code. Tick off each step in the build order when the user confirms it.
-- The user reviews by trying things in the browser: keep the dev server running and the demo data seeded, and give the demo logins.
+- Keep the dev server running with course content and demo accounts available for browser review. Give the user the demo logins and live URLs such as [home](http://127.0.0.1:8010/) and [section 3](http://127.0.0.1:8010/materials/3/). Opening a Django template directly displays its source.
 - **Never commit or push without the user's explicit approval.** When a step is done, with tests and lint passing, leave the changes uncommitted and summarise them for review. One commit per completed step.
 
 ## Environment: uv
@@ -25,15 +31,14 @@ Everything Python goes through **uv**:
 
 ## Commands
 
-Set up in step 1; keep this list current.
-
 - Start PostgreSQL (localhost:5434, Docker Desktop must be running): `docker compose up -d --wait`
+- After setup or a schema change, run `uv run python manage.py migrate` before `uv run python manage.py import_content content/`. Repeat the import after editing course Markdown.
 - Dev server (port 8010, so it doesn't clash with ai-edu-exp on 8000): `uv run python manage.py runserver 8010`, or the `django` configuration in `.claude/launch.json`
 - Tests: `uv run pytest` (one file: `uv run pytest tests/test_x.py`, one test: `-k name`)
+- Run `uv run --with playwright pytest` with Chrome installed to include the reader navigation tests in `tests/test_reader_browser.py`. Pytest skips that module when Playwright is unavailable.
 - Lint and format: `uv run ruff check --fix . && uv run ruff format .`
 - Migrations: `uv run python manage.py makemigrations` then `uv run python manage.py migrate`. Committed migrations are never edited.
 - Student accounts: `uv run python manage.py create_students 30` (prints `login,password` CSV; existing accounts are left alone)
-- Import content (step 2): `uv run python manage.py import_content content/`
 - Demo data (step 7): `uv run python manage.py seed_demo`
 - Export for analysis (step 7): `uv run python manage.py export_data <folder>`
 
@@ -44,10 +49,20 @@ Before committing: `uv run ruff check . && uv run ruff format --check . && uv ru
 ## Content
 
 - `content/` is the source of truth; the database is filled from it by `import_content` only. Content is not edited in the Django admin.
+- Edit the shared introduction in `content/intro.md` and the grouped glossary in `content/definitions.md` (`# Topic`, then `## Entry`).
+- Add exercises for the first two sections in `content/problems/1.md` and `content/problems/2.md`. Keep existing problem and step numbers stable. File order controls display order. Importing a new exercise reopens its section for students who had finished it.
 - Don't change content to make code work. If a file doesn't parse or the import reports a problem, report it to the user, quoting the file and line.
 - Section texts are the longread word for word; never reword, shorten or "fix" them. Problem statements and solutions come from the longread's worked examples; point out mistakes, don't silently correct them.
 - Math is LaTeX inside markdown, rendered with KaTeX in the browser. Keep `$…$` / `$$…$$` intact through markdown rendering and sanitising.
 - Render content markdown only with the `markdown` template filter; render text written by students or the AI with `user_markdown` (no images, ids or classes, not cached). Put the result inside a `[data-math]` element so KaTeX renders it.
+
+## Student screens
+
+- `apps/learning/` owns the student views and progress records. The page templates live in `templates/core/` and share components in `templates/learning/partials/`.
+- Keep «Понятно» independent of section progress. It saves the student's home acknowledgement. «Введение» always remains available in the materials menu.
+- Preserve the theory pane when HTMX replaces the contents of `#practice`. In `static/js/reader.js`, keep both scroll positions across tab changes and prevent a pending exercise request from overriding newer navigation.
+- Record only successful student views. Distinguish automatic views of the second pane from deliberate navigation. Keep progress updates and reader rendering in the same transaction.
+- Check both full pages and HTMX fragments for answer confidentiality. Keep future prompts, correct choices and reference solutions on the server until the student is entitled to see them under the rules in SPEC.md.
 
 ## Language rules
 

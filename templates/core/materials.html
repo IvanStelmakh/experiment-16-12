@@ -1,11 +1,45 @@
 {% extends "base.html" %}
-
-{% block title %}Материалы{% endblock %}
-
-{% block content %}
-{# Placeholder until step 3 (SPEC.md → "Materials screen"). #}
-<div class="stack">
-  <h1 class="h1">Материалы</h1>
-  <p class="text-secondary">Здесь будут разделы лонгрида и упражнения к ним.</p>
-</div>
+{% load content static %}
+{% block title %}{% if intro %}Введение{% else %}{{ section.title|plain_title|default:"Материалы" }}{% endif %}{% endblock %}
+{% block extra_scripts %}<script defer src="{% static 'js/reader.js' %}"></script>{% endblock %}
+{% block main %}
+{% if section or intro %}
+<main class="reader reader-layout" data-pane="{% if exercise_open %}practice{% else %}theory{% endif %}"
+      {% if problem %}data-track="{% url 'visible_pane' section.number %}" data-csrf="{{ csrf_token }}"{% endif %}>
+  {% include "learning/partials/reader_navigation.html" %}
+  {% if problem %}
+    <nav class="reader-tabs" aria-label="Материалы раздела">
+      <a href="{% url 'section' section.number %}" data-show="theory">Теория</a>
+      <a href="{% url 'exercise' section.number problem.number %}" data-show="practice">Упражнения</a>
+    </nav>
+  {% endif %}
+  <div class="reader-panes{% if problem %} split{% endif %}">
+    <section class="reader-pane theory" aria-label="Теория">
+      {% if problem %}<h2 class="pane-heading h3">Теория</h2>{% endif %}
+      <div class="pane-scroll" tabindex="0">
+        {% if intro %}
+          <article class="course-overview prose prose--longread" data-math>{{ intro.text|markdown }}</article>
+        {% else %}
+          <article class="prose prose--longread" data-math>{{ section.text|markdown }}</article>
+        {% endif %}
+        <div class="reader-end">
+          {% if problem %}
+            <a class="btn btn--primary" data-show="practice" href="{% url 'exercise' section.number problem.number %}">К упражнениям →</a>
+          {% else %}
+            {% include "learning/partials/next.html" %}
+          {% endif %}
+        </div>
+      </div>
+    </section>
+    {% if problem %}
+      <section id="practice" class="reader-pane" aria-label="Упражнения" hx-target="#practice" hx-sync="#practice:replace">
+        {% include "learning/partials/practice.html" %}
+      </section>
+    {% endif %}
+  </div>
+</main>
+{% else %}
+<main class="container page">Материалы пока недоступны.</main>
+{% endif %}
 {% endblock %}
+{% block footer %}{% endblock %}

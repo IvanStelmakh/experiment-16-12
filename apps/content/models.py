@@ -14,6 +14,7 @@ class Intro(models.Model):
 
 
 class Definition(models.Model):
+    topic = models.CharField(max_length=255, blank=True, default="")
     name = models.CharField(max_length=255)
     text = models.TextField()
     order = models.PositiveIntegerField(unique=True)

@@ -16,6 +16,7 @@ cp .env.example .env              # then set SECRET_KEY (and OPENAI_API_KEY for 
 uv sync                           # creates .venv with Python 3.12 and all dependencies
 docker compose up -d --wait       # PostgreSQL 17 on localhost:5434
 uv run python manage.py migrate
+uv run python manage.py import_content content/
 uv run python manage.py createsuperuser   # your admin account (Django admin at /admin/)
 uv run python manage.py create_students 3 # a few student accounts to try it
 uv run python manage.py runserver 8010
@@ -40,6 +41,7 @@ After ten failed logins for one login from one address, logging in to it from th
 | Task | Command |
 | --- | --- |
 | Tests | `uv run pytest` |
+| Tests including mobile navigation (requires Chrome) | `uv run --with playwright pytest` |
 | Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
 | Migrations | `uv run python manage.py makemigrations` then `uv run python manage.py migrate` |
 | Student accounts | `uv run python manage.py create_students 30` |
@@ -82,6 +84,13 @@ The `Dockerfile` builds the production image (uv, gunicorn with threaded workers
 ## Third-party assets
 
 Vendored into `static/`, no CDNs: HTMX (`static/js/htmx.min.js`), KaTeX (`static/vendor/katex/`, MIT, see its `LICENSE` and `VERSION`), the Graphik fonts and the Central University logos (from the university design kit, via ai-edu-exp).
+
+## Editing the home glossary
+
+Edit [content/definitions.md](content/definitions.md). Use `#` for a topic and
+`##` for each expandable entry, followed by its text and formulas from the longread.
+The home page follows file order and numbers the topics automatically.
+Run `uv run python manage.py import_content content/` to refresh it.
 
 ## Adding exercises
 

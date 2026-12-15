@@ -32,7 +32,7 @@ def test_home_for_student(student_client):
     assert "Материалы" in html
 
 
-def test_materials_placeholder_for_student(student_client):
+def test_materials_before_content_import(student_client):
     assert student_client.get(reverse("materials")).status_code == 200
 
 

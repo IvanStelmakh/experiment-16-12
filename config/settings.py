@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     "django_htmx",
     "apps.core",
     "apps.content",
+    "apps.learning",
     "apps.accounts",
     "apps.styleguide",
 ]

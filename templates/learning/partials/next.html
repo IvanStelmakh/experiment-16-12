@@ -1,0 +1,5 @@
+{% if next_section %}
+  <a class="btn btn--primary" href="{% url 'section' next_section.number %}">Следующий раздел →</a>
+{% else %}
+  <a class="btn btn--primary" href="{% url 'home' %}">На главную →</a>
+{% endif %}

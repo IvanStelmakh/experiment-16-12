@@ -90,17 +90,26 @@ def read_titled(source):
 
 
 def read_definitions(source):
-    headings = source.headings(0, len(source.lines), 2)
-    if not headings or source.text(0, headings[0][0]):
-        source.fail(0, "expected ## Name followed by definition text")
-    return [
-        {
-            "name": source.title(index, name),
-            "order": order,
-            "text": source.required(index + 1, end, "definition text"),
-        }
-        for order, ((index, name), end) in enumerate(blocks(headings, len(source.lines)), 1)
-    ]
+    topics = source.headings(0, len(source.lines), 1)
+    if topics and source.text(0, topics[0][0]):
+        source.fail(0, "expected # Topic before the first definition")
+    # Older files with only ## entries form one untitled list.
+    definitions = []
+    for (start, title), stop in blocks(topics or [(-1, "")], len(source.lines)):
+        topic = source.title(start, title) if start >= 0 else ""
+        headings = source.headings(start + 1, stop, 2)
+        if not headings or source.text(start + 1, headings[0][0]):
+            source.fail(start + 1, "expected ## Name followed by definition text")
+        for (index, name), end in blocks(headings, stop):
+            definitions.append(
+                {
+                    "topic": topic,
+                    "name": source.title(index, name),
+                    "order": len(definitions) + 1,
+                    "text": source.required(index + 1, end, "definition text"),
+                }
+            )
+    return definitions
 
 
 def blocks(headings, end):

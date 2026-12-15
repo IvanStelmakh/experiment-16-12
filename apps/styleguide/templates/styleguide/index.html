@@ -2,10 +2,15 @@
 {% load static %}
 
 {% block title %}Стайлгайд{% endblock %}
+{% block extra_scripts %}
+  <script defer src="{% static 'js/home.js' %}"></script>
+  <script defer src="{% static 'js/reader.js' %}"></script>
+{% endblock %}
 
 {% block extra_head %}
 <style>
   /* Layout helpers for this page only; components come from base.css. */
+  .sg-lesson { grid-area: 2 / 2 / -1; padding: var(--space-4); }
   .sg-intro { margin-bottom: var(--space-8); }
   .sg-section { padding-block: var(--space-8); border-top: 1px solid var(--color-border); }
   .sg-section > .h2 { margin-bottom: var(--space-6); }
@@ -249,6 +254,38 @@
     </blockquote>
     <h3>Свойства операций</h3>
     <p>Проверим те же восемь свойств для векторов.</p>
+  </div>
+</section>
+
+<section class="sg-section" id="course-home">
+  <h2 class="h2">Главная</h2>
+  {% include "learning/partials/course_home.html" with preview=True finished=1 total=4 %}
+</section>
+
+<section class="sg-section stack" id="reading">
+  <h2 class="h2">Материалы</h2>
+  <div class="reader-layout">
+    {% include "learning/partials/reader_navigation.html" with sections=sections section=sections.1 preview=True only %}
+    <div class="sg-lesson stack">
+      <nav class="reader-tabs">
+        <a href="/materials/2/">Теория</a>
+        <a href="/materials/2/exercises/1/" aria-current="page">Упражнения</a>
+      </nav>
+      <nav class="exercise-tiles">
+        <a href="/materials/3/exercises/1/" aria-current="page">1</a>
+        <a href="/materials/3/exercises/2/">2</a>
+        <a href="/materials/3/exercises/3/">3</a>
+      </nav>
+      <div class="exercise-step stack" data-math>
+        <span class="text-sm text-secondary">Шаг 1 из 4</span>
+        <h3 class="h3">Ассоциативность сложения</h3>
+        <p>Докажи $(u+v)+w=u+(v+w)$.</p>
+      </div>
+      <div class="exercise-move row">
+        <a class="btn btn--secondary" href="/materials/3/exercises/1/">← Предыдущее</a>
+        <a class="btn btn--primary" href="/materials/3/exercises/3/">Следующее →</a>
+      </div>
+    </div>
   </div>
 </section>
 

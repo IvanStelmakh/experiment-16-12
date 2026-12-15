@@ -64,7 +64,46 @@ RADII = ["xs", "sm", "md", "lg", "pill"]
 
 class StyleGuideView(StaffOnlyMixin, TemplateView):
     template_name = "styleguide/index.html"
-    extra_context = {"color_groups": COLOR_GROUPS, "spaces": SPACES, "radii": RADII}
+    extra_context = {
+        "color_groups": COLOR_GROUPS,
+        "spaces": SPACES,
+        "radii": RADII,
+        "intro": {
+            "title": "Векторные пространства",
+            "text": (
+                "**Контекст**\n\nУ чисел и функций есть общие свойства.\n\n"
+                "**Задача лонгрида**\n\nПроследи, как эти свойства обобщаются."
+            ),
+        },
+        "sections": [
+            {"number": 1, "title": "Действительные числа", "finished": True},
+            {"number": 2, "title": "$n$-мерные векторы", "opened": True},
+            {"number": 3, "title": "Векторные пространства"},
+            {"number": 4, "title": "Заключение"},
+        ],
+        "definitions": [
+            {
+                "topic": "Действительные числа",
+                "name": "Действительное число",
+                "text": r"Множество всех действительных чисел обозначается знаком $\mathbb{R}$.",
+            },
+            {
+                "topic": "Векторы",
+                "name": "Нулевой вектор",
+                "text": r"Все компоненты вектора $\mathbf{0}$ равны нулю.",
+            },
+            {
+                "topic": "Векторы",
+                "name": "Сумма векторов",
+                "text": "Сложи соответствующие компоненты векторов.",
+            },
+            {
+                "topic": "Векторные пространства",
+                "name": "Алгоритм проверки",
+                "text": "Начни с проверки, что множество непустое.",
+            },
+        ],
+    }
 
 
 class DialogDemoView(StaffOnlyMixin, TemplateView):

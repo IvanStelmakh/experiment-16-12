@@ -10,7 +10,7 @@ from sympy import Rational
 
 from apps.content.models import Definition, Intro, Problem, ProblemStep, Section
 from apps.content.numbers import InputError, read_number, read_vector
-from apps.content.parsing import Source, read_answer
+from apps.content.parsing import ContentError, Source, read_answer, read_definitions
 from apps.content.rendering import render_markdown, render_user_markdown
 
 
@@ -22,7 +22,9 @@ def test_import_real_content_and_insert_problem(tmp_path):
     call_command("import_content", folder, stderr=warnings)
     assert not warnings.getvalue()
     assert Intro.objects.get().title == "Векторные пространства"
-    assert Definition.objects.count() == 7
+    assert list(Definition.objects.values_list("topic", flat=True)) == (
+        ["Действительные числа"] * 2 + ["Векторы"] * 6 + ["Векторные пространства"] * 2
+    )
     assert list(Section.objects.values_list("problems__number", flat=True)).count(None) == 1
     assert Problem.objects.count() == 8
     original = Problem.objects.get(section__number=1, number=1)
@@ -58,6 +60,24 @@ $(2+4)/2=3$.
         call_command("import_content", folder)
     assert Problem.objects.count() == 9
     assert Problem.objects.get(section__number=1, number=1).pk == original.pk
+
+
+def test_definition_topics_keep_file_order_and_stop_at_the_next_topic(tmp_path):
+    source = Source(tmp_path / "definitions.md", [], [])
+    source.lines = "# A\n## One\nFirst\n## Two\nSecond\n# B\n## Three\nThird".splitlines()
+    assert read_definitions(source) == [
+        {"topic": "A", "name": "One", "text": "First", "order": 1},
+        {"topic": "A", "name": "Two", "text": "Second", "order": 2},
+        {"topic": "B", "name": "Three", "text": "Third", "order": 3},
+    ]
+    source.lines = ["## One", "First"]
+    assert read_definitions(source)[0]["topic"] == ""
+    source.lines = ["# A", "## One", "# B", "## Two", "Second"]
+    with pytest.raises(ContentError, match=r"definitions.md:3: missing definition text"):
+        read_definitions(source)
+    source.lines = ["# A", "# B", "## Two", "Second"]
+    with pytest.raises(ContentError, match=r"expected ## Name"):
+        read_definitions(source)
 
 
 @pytest.mark.django_db
