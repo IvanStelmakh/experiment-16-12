@@ -1,11 +1,14 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.ai import views as ai
 from apps.core import views as core_views
 from apps.learning import views as learning
 
 urlpatterns = [
     path("", learning.home, name="home"),
+    path("assistant/", ai.chat, name="general_assistant"),
+    path("materials/<int:section_number>/assistant/", ai.chat, name="section_assistant"),
     path("intro/acknowledge/", learning.acknowledge_intro, name="acknowledge_intro"),
     path("materials/", learning.materials, name="materials"),
     path("materials/intro/", learning.introduction, name="introduction"),

@@ -1,0 +1,11 @@
+{% load content %}
+{% if chat_before %}
+  <button type="button" class="btn btn--muted btn--sm" data-before="{{ chat_before }}">Показать предыдущие сообщения</button>
+{% endif %}
+{% for message in chat_messages %}
+  <article class="chat-message chat-message--{{ message.role }}" data-message-id="{{ message.pk }}"
+           {% if message.submission_id %}data-submission-id="{{ message.submission_id.hex }}"{% endif %}
+           aria-label="{% if message.role == 'user' %}Ты{% else %}ИИ{% endif %}">
+    <div class="prose" data-math>{{ message.text|user_markdown }}</div>
+  </article>
+{% endfor %}

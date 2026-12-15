@@ -226,8 +226,8 @@ def test_exercise_order_and_private_fields(student_client):
     for headers in [{}, {"HX-Request": "true", "HX-Target": "practice"}]:
         html = student_client.get(url, headers=headers).content.decode()
         assert "Упражнение 4" in html
-        assert "Пункт 1 из 4" in html
-        assert "Остаются ли результаты" in html
+        assert f"Пункт 1 из {problem.steps.count()}" in html
+        assert render_markdown(problem.steps.get(number=1).prompt) in html
         assert "PRIVATE_" not in html and "UNREACHED_PROMPT" not in html
         assert ('class="reader-bar"' in html) == (not headers)
     assert student_client.get("/materials/1/exercises/4/").status_code == 404

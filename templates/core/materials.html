@@ -4,6 +4,7 @@
 {% block extra_scripts %}
   <script defer src="{% static 'js/reader.js' %}"></script>
   <script defer src="{% static 'js/answers.js' %}"></script>
+  <script defer src="{% static 'js/assistant.js' %}"></script>
 {% endblock %}
 {% block main %}
 {% if section or intro %}
@@ -60,6 +61,7 @@
       </section>
     {% endif %}
   </div>
+  {% if section %}{% include "ai/partials/section.html" %}{% endif %}
 </main>
 {% else %}
 <main class="container page">Материалы пока недоступны.</main>

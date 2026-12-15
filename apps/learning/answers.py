@@ -70,7 +70,7 @@ def submission(student, problem, step_id, turn, post, files):
 
     # No locks during the remote call. Keep the reservation until the grade is committed.
     try:
-        result = grading.grade(attempt, task)
+        result = grading.grade(task)
         with grading.usage.billable_result(hold, result) as usage:
             attempt.ai_usage = usage
             grading.apply_result(attempt, result)

@@ -39,6 +39,25 @@
     });
   }
   document.addEventListener("answer:preview", event => renderMath(event.target));
+  document.addEventListener("chat:render", event => renderMath(event.target));
+
+  // Both chat composers and exercise forms (including HTMX swaps) use the same keys.
+  const copyTimers = new WeakMap();
+  document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-copy-symbol]");
+    if (!button) return;
+    const symbol = button.querySelector("span");
+    const status = button.closest(".answer-symbol").querySelector('[role="status"]');
+    try {
+      await navigator.clipboard.writeText(symbol.textContent);
+      status.textContent = "Знак " + symbol.textContent + " скопирован. Вставь его в поле.";
+    } catch {
+      window.getSelection()?.selectAllChildren(symbol);
+      status.textContent = "Скопируй выделенный знак вручную.";
+    }
+    clearTimeout(copyTimers.get(status));
+    copyTimers.set(status, setTimeout(() => { status.textContent = ""; }, 3000));
+  });
 
   // --- Dialogs -----------------------------------------------------------------
 

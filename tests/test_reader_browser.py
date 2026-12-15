@@ -1,5 +1,7 @@
 """Browser regressions. Run with Chrome installed and uv run --with playwright pytest."""
 
+from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -8,6 +10,7 @@ from django.conf import settings
 from django.core.management import call_command
 from django.db.models import Q
 
+from apps.ai import context
 from apps.content.models import ProblemStep, Section
 from apps.learning.models import SectionProgress
 
@@ -53,10 +56,24 @@ def phone(live_server, student_client, student, request):
         ).update(
             answer_type="number", reference_answer="42", solution=r"Получаем $6 \cdot 7 = 42$."
         )
+    if getattr(request, "param", None) == "drafts":
+        # Compare two distinct text drafts even when the authored warm-ups
+        # use numeric fields or multiple choice.
+        ProblemStep.objects.filter(
+            problem__section__number=3, problem__number__in=[1, 2], number=1
+        ).update(answer_type="free_form", number_labels=[], choice_options=[])
     cookie = student_client.cookies[settings.SESSION_COOKIE_NAME]
     with playwright.sync_playwright() as driver:
-        browser = driver.chromium.launch(channel="chrome")
-        page = browser.new_page(base_url=live_server.url, viewport={"width": 375, "height": 600})
+        webkit = getattr(request, "param", None) == "webkit"
+        if webkit and not Path(driver.webkit.executable_path).is_file():
+            pytest.skip("Install WebKit with uv run --with playwright playwright install webkit")
+        browser = driver.webkit.launch() if webkit else driver.chromium.launch(channel="chrome")
+        browser_context = browser.new_context(
+            base_url=live_server.url,
+            viewport={"width": 375, "height": 600},
+            device_scale_factor=2 if webkit else 1,
+        )
+        page = browser_context.new_page()
         page.context.add_cookies(
             [{"name": cookie.key, "value": cookie.value, "url": live_server.url}]
         )
@@ -106,6 +123,9 @@ def test_reading_before_practice(phone, tmp_path, width):
     phone.screenshot(path=tmp_path / "start.png")
     button.click()
     phone.wait_for_url("**/materials/2/exercises/1/", timeout=5000)
+    playwright.expect(phone.locator("#practice [data-exercise]")).to_have_attribute(
+        "data-exercise", "1"
+    )
     playwright.expect(phone.locator(".exercise-tiles")).to_be_in_viewport()
     playwright.expect(phone.locator(".practice-hint")).to_have_count(0)
     if width < 1024:
@@ -174,7 +194,10 @@ def test_section_one_properties_and_new_addition(phone, width, tmp_path):
     playwright.expect(form.locator("[name=value_1]")).to_have_value("11")
     playwright.expect(form.locator("[name=value_2]")).to_have_value("22/2")
     playwright.expect(form.get_by_role("radio", name="Нет")).to_be_checked()
-    playwright.expect(form.locator(".answer-preview .katex").first).to_be_visible()
+    check.click()
+    playwright.expect(form.locator(".answer-error")).to_contain_text("Сократи дробь")
+    playwright.expect(phone.locator(".attempt-count")).to_contain_text("1 из 3")
+    form.locator("[name=value_2]").fill("11")
     screenshot(form, "two-values")
     submit_in_place(phone, check)
     form.locator("[name=answer]").fill("-1")
@@ -243,6 +266,12 @@ def test_three_attempts_and_confirmation_on_phone(phone):
     phone.goto("/materials/1/exercises/3/")
     answer = phone.locator(".answer-form [name=answer]")
     check = phone.get_by_role("button", name="Проверить")
+    answer.fill("40+2")
+    check.click()
+    playwright.expect(phone.locator(".answer-form .answer-error")).to_contain_text(
+        "Введи только результат"
+    )
+    playwright.expect(answer).to_have_value("40+2")
     for turn in (1, 2, 3):
         playwright.expect(phone.locator(".attempt-count")).to_contain_text(f"Попытка {turn} из 3")
         if turn == 3:
@@ -319,6 +348,16 @@ def test_slow_grade_cannot_replace_another_exercise(phone):
     playwright.expect(phone.locator(".grade--correct")).to_have_count(1)
 
 
+def check_symbol_layout(form):
+    field = form.locator("textarea").bounding_box()
+    buttons = form.locator("[data-copy-symbol]")
+    playwright.expect(buttons).to_have_count(4)
+    for button in buttons.all():
+        bounds = button.bounding_box()
+        assert bounds["y"] >= field["y"] + field["height"]
+        assert bounds["width"] == bounds["height"] == 32
+
+
 @pytest.mark.parametrize("width", [375, 1024, 1440])
 def test_mean_exercise_in_reader(phone, settings, tmp_path, width):
     errors = []
@@ -357,30 +396,36 @@ def test_mean_exercise_in_reader(phone, settings, tmp_path, width):
             1,
         ):
             if isinstance(answer, str):
-                copy = phone.get_by_role("button", name="Скопировать знак ⊕")
+                symbols = practice.locator(".answer-symbol")
+                copy = symbols.get_by_role("button", name="Скопировать знак ⊕")
                 playwright.expect(copy).to_be_visible()
                 if number == 2:
+                    check_symbol_layout(practice.locator(".answer-form"))
                     copy.scroll_into_view_if_needed()
                     phone.screenshot(path=tmp_path / "copy.png")
-                    copy.click()
-                    playwright.expect(phone.locator(".answer-symbol")).to_contain_text("скопирован")
-                    assert phone.evaluate("window.copied") == "⊕"
+                    playwright.expect(symbols).to_contain_text(
+                        "Если тебе нужно написать специальный символ, скопируй его и вставь в поле"
+                    )
+                    for symbol in "⊕⊙αβ":
+                        symbols.get_by_role("button", name=f"Скопировать знак {symbol}").click()
+                        playwright.expect(symbols).to_contain_text(f"Знак {symbol} скопирован")
+                        assert phone.evaluate("window.copied") == symbol
                     playwright.expect(phone.locator(".attempt-count")).to_contain_text("1 из 3")
                 if number == 6:
                     phone.evaluate(
                         "() => { navigator.clipboard.writeText = async () => { throw Error() }; }"
                     )
                     copy.click()
-                    playwright.expect(phone.locator(".answer-symbol")).to_contain_text("вручную")
+                    playwright.expect(symbols).to_contain_text("вручную")
                     assert phone.evaluate("window.getSelection().toString()") == "⊕"
-                phone.locator("textarea").fill(answer)
+                phone.locator(".answer-form textarea").fill(answer)
                 playwright.expect(phone.locator(".answer-preview")).to_be_visible()
                 if number == 2:
                     playwright.expect(phone.locator(".answer-preview")).to_contain_text(answer)
                 if number == 4:
                     playwright.expect(phone.locator(".answer-preview .katex")).to_be_visible()
             else:
-                playwright.expect(phone.locator("[data-copy-symbol]")).to_have_count(0)
+                playwright.expect(practice.locator("[data-copy-symbol]")).to_have_count(0)
                 for name, value in answer.items():
                     phone.locator(f"[name={name}]").fill(value)
                 if number == 3:
@@ -412,16 +457,57 @@ def test_mean_exercise_in_reader(phone, settings, tmp_path, width):
     assert not errors
 
 
+@pytest.mark.parametrize("phone", ["chrome", "webkit"], indirect=True)
+def test_exercise_math_layout(phone, tmp_path):
+    phone.goto("/materials/2/exercises/1/")
+    options = phone.locator(".answer-options")
+    for step, count in enumerate([4, 6, 6], start=1):
+        labels = options.locator(".katex")
+        playwright.expect(labels).to_have_count(count)
+        phone.evaluate("document.fonts.ready")
+        for width in (375, 820, 1024, 1440):
+            phone.set_viewport_size({"width": width, "height": 960})
+            assert labels.evaluate_all("""items => items.every(el =>
+                el.clientWidth > 0 && el.scrollWidth === el.clientWidth &&
+                el.scrollHeight === el.clientHeight)""")
+        options.screenshot(path=tmp_path / f"choices-{step}.png")
+        if step < 3:
+            for index in [2] if step == 1 else [1, 3, 5]:
+                options.locator("input").nth(index).check()
+            phone.get_by_role("button", name="Проверить").click()
+            playwright.expect(phone.locator(".grade--correct")).to_have_count(step)
+
+    phone.goto("/materials/1/exercises/3/")
+    formula = phone.locator("#practice .katex-display").first
+    playwright.expect(formula).to_be_visible()
+    phone.evaluate("document.fonts.ready")
+    offset = """el => {
+        const center = selector => {
+            const rect = el.querySelector(selector).getBoundingClientRect();
+            return rect.y + rect.height / 2;
+        };
+        return Math.abs(center('.frac-line') - center('.mrel'));
+    }"""
+    assert formula.evaluate(offset) < 2
+    # Simulate WebKit losing the line box for KaTeX's zero-width spacer.
+    formula.locator(".mfrac .vlist-s").evaluate("el => el.replaceChildren()")
+    formula.evaluate("el => el.style.zoom = '85%'")
+    assert formula.evaluate(offset) < 2
+    formula.screenshot(path=tmp_path / "fraction.png")
+
+
 def test_only_wide_inline_math_scrolls(phone):
-    phone.goto("/materials/3/exercises/1/")
+    phone.goto("/materials/2/exercises/2/")
     row = " & ".join(str(i) for i in range(20))
-    phone.locator("textarea").fill(
-        r"$e_5$ и $5 \oplus e_5 = 5$. Матрица $\begin{bmatrix}" + row + r"\end{bmatrix}$"
+    phone.locator(".answer-form textarea").fill(
+        r"$e_5$ и $5 \oplus e_5 = 5$. Числа $3, \frac{22}{7}, \pi$. Матрица $\begin{bmatrix}"
+        + row
+        + r"\end{bmatrix}$"
     )
     formulas = phone.locator(".answer-preview .katex")
-    playwright.expect(formulas).to_have_count(3)
+    playwright.expect(formulas).to_have_count(4)
     phone.evaluate("document.fonts.ready")
-    for short in (formulas.first, formulas.nth(1)):
+    for short in (formulas.first, formulas.nth(1), formulas.nth(2)):
         assert short.evaluate(
             "el => el.scrollHeight === el.clientHeight && el.scrollWidth === el.clientWidth"
         )
@@ -432,8 +518,8 @@ def test_only_wide_inline_math_scrolls(phone):
 
 
 def test_preview_stays_in_place_while_typing_and_waiting(phone):
-    phone.goto("/materials/3/exercises/1/")
-    field = phone.locator("textarea")
+    phone.goto("/materials/2/exercises/2/")
+    field = phone.locator(".answer-form textarea")
     preview = phone.locator(".answer-preview")
     submit = phone.get_by_role("button", name="Проверить")
     field.fill("Ответ $x$.")
@@ -480,21 +566,23 @@ def test_preview_stays_open_during_fraction_edits(phone):
     assert preview.is_hidden()
 
 
+@pytest.mark.parametrize("phone", ["drafts"], indirect=True)
 def test_draft_preview_and_grading_outage(phone):
     phone.goto("/materials/3/exercises/1/")
-    playwright.expect(phone.locator("[data-copy-symbol]")).to_have_count(0)
+    playwright.expect(phone.locator(".answer-form [data-copy-symbol]")).to_have_count(4)
+    playwright.expect(phone.locator('input[type="file"]')).to_have_count(0)
     draft = "Для $x = 2$."
-    phone.locator("textarea").fill(draft)
+    phone.locator(".answer-form textarea").fill(draft)
     playwright.expect(phone.locator(".answer-preview .katex")).to_be_visible()
     phone.get_by_role("link", name="Упражнение 2", exact=True).click()
     phone.wait_for_url("**/materials/3/exercises/2/")
-    playwright.expect(phone.locator("textarea")).to_have_value("")
+    playwright.expect(phone.locator(".answer-form textarea")).to_have_value("")
     phone.get_by_role("link", name="Упражнение 1", exact=True).click()
     phone.wait_for_url("**/materials/3/exercises/1/")
-    playwright.expect(phone.locator("textarea")).to_have_value(draft)
+    playwright.expect(phone.locator(".answer-form textarea")).to_have_value(draft)
     phone.get_by_role("button", name="Проверить").click()
-    playwright.expect(phone.locator(".answer-error")).to_contain_text("недоступна")
-    playwright.expect(phone.locator("textarea")).to_have_value(draft)
+    playwright.expect(phone.locator(".answer-form .answer-error")).to_contain_text("недоступна")
+    playwright.expect(phone.locator(".answer-form textarea")).to_have_value(draft)
     playwright.expect(phone.locator(".attempt-count")).to_contain_text("Попытка 1 из 3")
 
 
@@ -508,13 +596,13 @@ def test_free_form_reveal_and_progress_in_reader(phone, settings, tmp_path):
             usage=SimpleNamespace(input_tokens=1850, output_tokens=150, input_tokens_details=None),
             output_text='{"verdict":"partial","feedback":"Проверь координаты.","note":"test"}',
         )
-        phone.goto("/materials/2/exercises/1/")
+        phone.goto("/materials/2/exercises/2/")
         phone.set_viewport_size({"width": 375, "height": 790})
         for turn in (1, 2, 3):
             playwright.expect(phone.locator(".attempt-count")).to_contain_text(
                 f"Попытка {turn} из 3"
             )
-            phone.locator("textarea").fill(f"Утверждение верно при $u_1={turn}$.")
+            phone.locator(".answer-form textarea").fill(f"Утверждение верно при $u_1={turn}$.")
             if turn == 3:
                 phone.locator(".attempt-warning").scroll_into_view_if_needed()
                 playwright.expect(phone.locator(".attempt-count")).to_be_in_viewport()
@@ -528,8 +616,444 @@ def test_free_form_reveal_and_progress_in_reader(phone, settings, tmp_path):
         phone.screenshot(path=tmp_path / "solution.png")
         submit_in_place(phone, phone.get_by_role("button", name="Решение понятно"))
         playwright.expect(phone.locator(".solution-confirmed")).to_be_in_viewport()
-        playwright.expect(phone.locator("textarea")).to_have_value("")
+        playwright.expect(phone.locator(".answer-form textarea")).to_have_value("")
         assert (
             phone.locator("#practice .pane-scroll").evaluate("el => el.scrollWidth-el.clientWidth")
             == 0
         )
+
+
+@pytest.fixture
+def assistant_stream(settings):
+    settings.OPENAI_API_KEY = "test-key"
+    with patch("apps.ai.assistant.OpenAI") as factory:
+        create = factory.return_value.__enter__.return_value.responses.create
+        stream = create.return_value.__enter__.return_value
+        stream.response.headers = {"x-request-id": "offline"}
+        result = SimpleNamespace(
+            status="completed",
+            model=settings.ASSISTANT_MODEL,
+            usage=SimpleNamespace(input_tokens=1500, output_tokens=120, input_tokens_details=None),
+            output_text="**Подумай**, как связаны $x$ и $y$.",
+        )
+        stream.__iter__.return_value = [
+            SimpleNamespace(type="response.output_text.delta", delta="**Подумай**"),
+            SimpleNamespace(type="response.completed", response=result),
+        ]
+        yield stream
+
+
+@pytest.mark.parametrize("path", ["/", "/materials/2/"])
+def test_symbol_copy_in_chat(phone, path):
+    phone.add_init_script("""Object.defineProperty(navigator, "clipboard", {
+        value: {writeText: async text => { window.copied = text; }}
+    })""")
+    phone.goto(path)
+    if path != "/":
+        phone.locator(".chat-open").click()
+    chat = phone.locator("[data-chat]")
+    field = chat.get_by_role("textbox")
+    field.fill("Как записать ")
+    for symbol in "⊕⊙αβ":
+        chat.get_by_role("button", name=f"Скопировать знак {symbol}").click()
+        assert phone.evaluate("window.copied") == symbol
+    playwright.expect(field).to_have_value("Как записать ")
+    playwright.expect(chat.locator(".chat-message")).to_have_count(0)
+    assert chat.evaluate("node => node.scrollWidth === node.clientWidth")
+
+
+@pytest.mark.parametrize("width", [375, 820, 1024, 1440])
+def test_section_chat_in_reader(phone, assistant_stream, width, tmp_path):
+    errors = []
+    phone.on("pageerror", lambda exc: errors.append(str(exc)))
+    phone.set_viewport_size({"width": width, "height": 780})
+    phone.goto("/materials/1/exercises/2/")
+    panel = phone.locator("#section-assistant")
+    field = panel.get_by_role("textbox")
+    theory = phone.locator(".theory .pane-scroll")
+    practice = phone.locator("#practice .pane-scroll")
+    theory.evaluate("pane => pane.scrollTop = 320")
+    phone.screenshot(path=tmp_path / "lesson.png")
+    launcher = phone.get_by_role("button", name="Спроси ИИ", exact=True)
+    playwright.expect(phone.locator('[aria-controls="section-assistant"]')).to_have_count(1)
+    button = launcher.bounding_box()
+    assert width - 40 <= button["x"] + button["width"] <= width
+    assert 740 <= button["y"] + button["height"] <= 780
+    scroll = practice.bounding_box()
+    assert scroll["y"] + scroll["height"] <= button["y"]
+    launcher.click()
+    playwright.expect(launcher).to_be_hidden()
+    playwright.expect(field).to_be_focused()
+    playwright.expect(field).to_have_value("Упражнение 2: ")
+    check_symbol_layout(panel)
+    playwright.expect(panel.locator(".chat-notice")).to_be_in_viewport()
+    phone.screenshot(path=tmp_path / "assistant.png")
+    if width < 768:
+        assert panel.bounding_box()["height"] == 780
+        assert panel.evaluate("el => el.matches(':modal')")
+    else:
+        original = panel.bounding_box()
+        assert 0 < original["x"] <= 24
+        assert 756 <= original["y"] + original["height"] < 780
+        opened = practice.bounding_box()
+        assert opened["x"] == scroll["x"] and opened["width"] == scroll["width"]
+        assert opened["y"] == scroll["y"] and opened["height"] > scroll["height"]
+        playwright.expect(phone.locator(".reader > .section-list")).to_be_visible()
+        panel.get_by_role("button", name="Развернуть").click()
+        phone.screenshot(path=tmp_path / "expanded.png")
+        large = panel.bounding_box()
+        assert large["width"] > original["width"] and large["height"] > original["height"]
+        assert large["x"] == original["x"]
+        assert practice.bounding_box() == opened
+        if width >= 1024:
+            assert large["x"] + large["width"] <= scroll["x"]
+        panel.get_by_role("button", name="Уменьшить").click()
+        assert panel.bounding_box() == original
+    field.fill("Упражнение 2: как начать?")
+    field.press("Enter")
+    playwright.expect(panel.locator(".chat-log strong")).to_have_text("Подумай")
+    playwright.expect(panel.locator(".katex")).to_have_count(2)
+    assert phone.evaluate("document.documentElement.scrollWidth") == width
+    phone.keyboard.press("Escape")
+    playwright.expect(panel).to_be_hidden()
+    playwright.expect(launcher).to_be_focused()
+    if width >= 768:
+        playwright.expect(phone.locator(".reader > .section-list")).to_be_visible()
+    assert theory.evaluate("el => el.scrollTop") == 320
+    practice.evaluate("el => el.scrollTop = 150")
+    position = practice.evaluate("el => el.scrollTop")
+    launcher.click()
+    playwright.expect(panel.locator(".katex").first).to_be_visible()
+    panel.get_by_role("button", name="Свернуть помощника").click()
+    assert practice.evaluate("el => el.scrollTop") == position
+
+    phone.get_by_role("link", name="Упражнение 3", exact=True).click()
+    phone.wait_for_url("**/materials/1/exercises/3/")
+    launcher.click()
+    playwright.expect(field).to_have_value("Упражнение 3: ")
+    playwright.expect(panel.locator(".chat-log strong")).to_have_text("Подумай")
+    phone.reload()
+    phone.locator(".chat-open").click()
+    playwright.expect(panel.locator(".katex")).to_have_count(2)
+    phone.goto("/materials/2/")
+    assert phone.locator(".chat-message").count() == 0
+    assert not errors
+
+
+def test_moving_the_assistant_keeps_it_reachable(phone, tmp_path):
+    phone.set_viewport_size({"width": 1440, "height": 900})
+    phone.goto("/materials/2/exercises/1/")
+    phone.locator(".chat-open").click()
+    panel = phone.locator("#section-assistant")
+    field = panel.get_by_role("textbox")
+    field.fill("Как выбрать размерность?")
+    start = panel.bounding_box()
+    title = panel.get_by_role("heading", name="Спроси ИИ").bounding_box()
+    x, y = title["x"] + 10, title["y"] + 10
+    phone.mouse.move(x, y)
+    phone.mouse.down()
+    phone.mouse.move(x + 460, y - 100, steps=4)
+    phone.mouse.up()
+    phone.mouse.move(10, 10)
+    moved = panel.bounding_box()
+    assert moved["x"] == pytest.approx(start["x"] + 460, abs=1)
+    assert moved["y"] == pytest.approx(start["y"] - 100, abs=1)
+    phone.screenshot(path=tmp_path / "moved.png")
+    panel.locator("[data-fold]").click()
+    phone.locator(".chat-open").click()
+    assert panel.bounding_box() == moved
+    playwright.expect(field).to_have_value("Как выбрать размерность?")
+
+    grip = panel.locator(".chat-grip")
+    grip.press("ArrowRight")
+    assert panel.bounding_box()["x"] > moved["x"]
+    grip.hover()
+    phone.mouse.down()
+    phone.mouse.move(1438, 2, steps=4)
+    phone.mouse.up()
+    corner = panel.bounding_box()
+    assert 1416 <= corner["x"] + corner["width"] < 1440
+    assert 73 <= corner["y"] <= 100
+    panel.locator("[data-expand]").click()
+    phone.set_viewport_size({"width": 820, "height": 610})
+    bounds = panel.bounding_box()
+    assert bounds["x"] > 0 and bounds["x"] + bounds["width"] <= 820
+    assert bounds["y"] >= 73 and bounds["y"] + bounds["height"] <= 610
+    playwright.expect(panel.locator("[data-fold]")).to_be_in_viewport(ratio=1)
+    phone.set_viewport_size({"width": 375, "height": 740})
+    playwright.expect(panel).to_have_css("width", "375px")
+    playwright.expect(grip).to_be_hidden()
+    phone.set_viewport_size({"width": 1440, "height": 900})
+    playwright.expect(grip).to_be_visible()
+    grip.press("Home")
+    panel.locator("[data-expand]").click()
+    assert panel.bounding_box() == start
+    playwright.expect(field).to_have_value("Как выбрать размерность?")
+
+
+def test_expanded_assistant_while_changing_exercises(phone, assistant_stream, tmp_path):
+    phone.set_viewport_size({"width": 1280, "height": 800})
+    phone.goto("/materials/2/exercises/1/")
+    phone.get_by_role("button", name="Разделы", exact=True).click()
+    launcher = phone.locator(".chat-open")
+    panel = phone.locator("#section-assistant")
+    box = panel.get_by_role("textbox")
+    launcher.click()
+    panel.get_by_role("button", name="Развернуть").click()
+    chat = panel.bounding_box()
+    assert chat["x"] + chat["width"] <= phone.locator("#practice").bounding_box()["x"]
+    phone.locator('.exercise-tiles a[aria-label="Упражнение 2"]').click()
+    playwright.expect(box).to_have_value("Упражнение 2: ")
+    box.fill("Упражнение 2: с чего начать?")
+    box.press("Enter")
+    playwright.expect(panel.locator(".katex")).to_have_count(2)
+    practice = phone.locator("#practice .pane-scroll")
+    practice.evaluate("el => el.scrollTop = el.scrollHeight")
+    playwright.expect(practice.locator(".exercise-move")).to_be_in_viewport()
+    phone.screenshot(path=tmp_path / "section-two.png")
+    practice.get_by_role("link", name="Предыдущее").click()
+    playwright.expect(box).to_have_value("Упражнение 1: ")
+    playwright.expect(panel.locator(".katex")).to_have_count(2)
+    panel.get_by_role("button", name="Свернуть помощника").click()
+    playwright.expect(phone.locator(".reader > .section-list")).to_be_hidden()
+    playwright.expect(launcher).to_be_focused()
+
+
+@pytest.mark.parametrize("width", [375, 820, 1024, 1440])
+def test_home_chat_retry_and_history(phone, assistant_stream, tmp_path, width):
+    phone.set_viewport_size({"width": width, "height": 790})
+    phone.goto("/")
+    chat = phone.locator(".home-chat")
+    field = chat.get_by_role("textbox")
+    send = chat.get_by_role("button", name="Отправить вопрос")
+    check_symbol_layout(chat)
+    chat.get_by_role("button", name="Как найти нулевой вектор?").click()
+    playwright.expect(field).to_have_value("Как найти нулевой вектор?")
+    events = assistant_stream.__iter__.return_value
+    assistant_stream.__iter__.return_value = events[:1]
+    send.click()
+    playwright.expect(chat.get_by_role("alert")).to_contain_text("прервался")
+    playwright.expect(field).to_have_value("Как найти нулевой вектор?")
+    assert chat.locator(".chat-message").count() == 0
+    assistant_stream.__iter__.return_value = events
+    send.click()
+    playwright.expect(chat.locator(".katex")).to_have_count(2)
+    playwright.expect(field).to_have_value("")
+    playwright.expect(chat.get_by_role("alert")).to_be_hidden()
+    chat.scroll_into_view_if_needed()
+    phone.screenshot(path=tmp_path / "home-chat.png")
+    phone.reload()
+    playwright.expect(chat.locator(".chat-message--user")).to_have_text("Как найти нулевой вектор?")
+    playwright.expect(chat.locator(".katex")).to_have_count(2)
+    assert phone.evaluate("document.documentElement.scrollWidth") == width
+
+
+@pytest.mark.parametrize("section", [False, True], ids=["home", "section"])
+@pytest.mark.parametrize("immediate", [False, True], ids=["midstream", "before-first-token"])
+def test_return_during_reply(phone, assistant_stream, section, immediate):
+    """Keep the original response open until the student is back in the conversation."""
+    release = Event()
+    delta, done = assistant_stream.__iter__.return_value
+
+    def slow_reply():
+        if not immediate:
+            yield delta
+        if release.wait(timeout=15):
+            yield delta
+            yield done
+
+    assistant_stream.__iter__.side_effect = slow_reply
+    path = "/materials/1/exercises/2/" if section else "/"
+    question = "Как выбрать пример?"
+    phone.goto(path)
+    if section:
+        phone.locator(".chat-open").click()
+    box = phone.locator(".chat-input textarea")
+    box.fill(question)
+    box.press("Enter")
+    try:
+        if not immediate:
+            playwright.expect(phone.locator(".chat-pending")).to_contain_text("Подумай")
+        phone.goto("/materials/2/" if section else "/materials/1/")
+        assert question not in phone.content()
+        phone.go_back()
+        if section and not phone.locator("#section-assistant").is_visible():
+            phone.locator(".chat-open").click()
+        playwright.expect(phone.locator(".chat-message--user")).to_have_text(question)
+        playwright.expect(box).not_to_be_editable()
+    finally:
+        release.set()
+    playwright.expect(phone.locator(".chat-log strong")).to_have_text("Подумай")
+    playwright.expect(phone.locator(".chat-log .katex")).to_have_count(2)
+    playwright.expect(box).to_be_editable()
+    playwright.expect(phone.locator(".chat-message")).to_have_count(2)
+    phone.reload()
+    assert phone.locator(".chat-message").count() == 2
+    assistant_stream.__iter__.assert_called_once()
+
+
+@pytest.mark.parametrize("section", [False, True], ids=["home", "section"])
+@pytest.mark.parametrize("success", [False, True], ids=["failed", "completed"])
+def test_return_after_reply_ended(phone, assistant_stream, section, success):
+    """Reopen a fresh document after the server has already released the reservation."""
+    release = Event()
+    delta, done = assistant_stream.__iter__.return_value
+
+    def reply_while_away():
+        yield delta
+        if release.wait(timeout=15) and success:
+            yield done
+
+    assistant_stream.__iter__.side_effect = [reply_while_away(), iter((delta, done))]
+    path = "/materials/1/exercises/2/" if section else "/"
+    question = "Как выбрать пример?\nЧто значит x < y?"
+    phone.clock.install()
+    phone.goto(path)
+    if section:
+        phone.locator(".chat-open").click()
+    chat = phone.locator("[data-chat]")
+    status = chat.locator("form").get_attribute("action") + "?after=0"
+    box = chat.get_by_role("textbox")
+    try:
+        box.fill(question)
+        box.press("Enter")
+        playwright.expect(chat.locator(".chat-pending")).to_contain_text("Подумай")
+        phone.goto("/materials/2/")
+        phone.locator(".chat-open").click()
+        playwright.expect(box).to_have_value("")
+        playwright.expect(chat.locator(".chat-pending")).to_have_count(0)
+    finally:
+        release.set()
+    phone.wait_for_function("async url => !(await (await fetch(url)).json()).pending", arg=status)
+    phone.clock.fast_forward(5000)
+    phone.goto(path)
+    if section:
+        phone.locator(".chat-open").click()
+    assistant_stream.__iter__.assert_called_once()
+    if not success:
+        playwright.expect(chat.get_by_role("alert")).to_contain_text("прервался")
+        playwright.expect(box).to_have_value(question)
+        playwright.expect(box).to_be_editable()
+        playwright.expect(chat.locator(".chat-message")).to_have_count(0)
+        box.press("Enter")
+    playwright.expect(chat.locator(".chat-log strong")).to_have_text("Подумай")
+    playwright.expect(chat.locator(".chat-message")).to_have_count(2)
+    playwright.expect(chat.get_by_role("alert")).to_be_hidden()
+    assert not phone.evaluate(
+        "Object.keys(sessionStorage).some(key => key.startsWith('chat-sent:'))"
+    )
+    phone.reload()
+    if section:
+        phone.locator(".chat-open").click()
+    playwright.expect(box).to_have_value("Упражнение 2: " if section else "")
+    playwright.expect(chat.locator(".chat-message")).to_have_count(2)
+    assert assistant_stream.__iter__.call_count == (1 if success else 2)
+
+
+@pytest.mark.parametrize("path,return_early", [("/", False), ("/materials/1/", True)])
+def test_other_tabs_reply_preserves_failed_draft(phone, assistant_stream, path, return_early):
+    release = Event()
+    delta, done = assistant_stream.__iter__.return_value
+
+    def slow_reply():
+        yield delta
+        if release.wait(timeout=20):
+            yield done
+
+    assistant_stream.__iter__.side_effect = [slow_reply(), iter((delta, done))]
+    other = phone.context.new_page()
+
+    def open_chat(page):
+        page.goto(path)
+        if path != "/":
+            page.locator(".chat-open").click()
+        return page.locator("[data-chat]")
+
+    first = open_chat(phone)
+    second = open_chat(other)
+    first_box = first.get_by_role("textbox")
+    second_box = second.get_by_role("textbox")
+    question = "Как выбрать пример?"
+    # Identical text in separate tabs still represents separate submissions.
+    draft = question if return_early else "Что такое базис?"
+    try:
+        first_box.fill(question)
+        first_box.press("Enter")
+        playwright.expect(first.locator(".chat-pending")).to_contain_text("Подумай")
+        second_box.fill(draft)
+        second_box.press("Enter")
+        playwright.expect(second.get_by_role("alert")).to_contain_text("Дождись")
+        playwright.expect(second_box).to_have_value(draft)
+        if return_early:
+            open_chat(other)
+            playwright.expect(second.locator(".chat-pending")).to_be_visible()
+            playwright.expect(second_box).to_have_value(draft)
+    finally:
+        release.set()
+    playwright.expect(first.locator(".chat-log strong")).to_have_text("Подумай")
+    if not return_early:
+        open_chat(other)
+    playwright.expect(second.locator(".chat-message--user")).to_have_text(question)
+    playwright.expect(second_box).to_be_editable()
+    playwright.expect(second_box).to_have_value(draft)
+    assistant_stream.__iter__.assert_called_once()
+    second_box.press("Enter")
+    playwright.expect(second.locator("article.chat-message--assistant")).to_have_count(2)
+    playwright.expect(second.locator("article.chat-message--user")).to_have_text([question, draft])
+    playwright.expect(second_box).to_have_value("")
+    assert assistant_stream.__iter__.call_count == 2
+
+
+def test_discard_restored_question(phone, assistant_stream):
+    assistant_stream.__iter__.return_value = assistant_stream.__iter__.return_value[:1]
+    phone.goto("/")
+    box = phone.locator(".chat-input textarea")
+    alert = phone.locator("[data-chat]").get_by_role("alert")
+    box.fill("Как выбрать пример?")
+    box.press("Enter")
+    playwright.expect(alert).to_contain_text("прервался")
+    phone.reload()
+    playwright.expect(box).to_have_value("Как выбрать пример?")
+    box.clear()
+    playwright.expect(alert).to_be_hidden()
+    phone.reload()
+    playwright.expect(box).to_have_value("")
+    playwright.expect(alert).to_be_hidden()
+    playwright.expect(phone.locator(".chat-pending")).to_have_count(0)
+    assistant_stream.__iter__.assert_called_once()
+
+
+def test_return_before_question_is_registered(phone, assistant_stream):
+    """The Back navigation and the first status check both beat the reservation."""
+    phone.goto("/")
+    box = phone.locator(".chat-input textarea")
+    box.fill("Первый вопрос")
+    box.press("Enter")
+    playwright.expect(phone.locator(".chat-log strong")).to_be_visible()
+    release = Event()
+    build = context.build_input
+
+    def wait_for_return(*args):
+        assert release.wait(timeout=15)
+        return build(*args)
+
+    with patch.object(context, "build_input", side_effect=wait_for_return):
+        try:
+            box.fill("Второй вопрос")
+            box.press("Enter")
+            phone.goto("/materials/2/")
+            with phone.expect_response("**/assistant/?after=*") as first_check:
+                phone.go_back()
+            assert first_check.value.json() == {
+                "html": "",
+                "pending": "",
+                "completed": False,
+                "busy": False,
+            }
+        finally:
+            release.set()
+        playwright.expect(phone.locator(".chat-message--user")).to_have_text(
+            ["Первый вопрос", "Второй вопрос"]
+        )
+        playwright.expect(phone.locator(".chat-log strong")).to_have_count(2)
+    assert assistant_stream.__iter__.call_count == 2

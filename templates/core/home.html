@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Главная{% endblock %}
-{% block extra_scripts %}<script defer src="{% static 'js/home.js' %}"></script>{% endblock %}
+{% block extra_scripts %}
+  <script defer src="{% static 'js/home.js' %}"></script>
+  <script defer src="{% static 'js/assistant.js' %}"></script>
+{% endblock %}
 {% block content %}
   {% if intro %}
     {% include "learning/partials/course_home.html" %}

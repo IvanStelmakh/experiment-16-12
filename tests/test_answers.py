@@ -1,8 +1,8 @@
 import json
+from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
-from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -15,7 +15,6 @@ from django.db import connections
 from django.urls import reverse
 from django.utils import timezone
 from openai import OpenAIError
-from PIL import Image
 
 from apps.accounts.models import User
 from apps.ai import usage
@@ -124,13 +123,13 @@ def test_third_correct_still_independent_and_requires_all_problems(student_clien
     first, second = exercise.steps.all()
     extra = exercise.section.problems.create(number=9, statement="Один ответ", order=2)
     single = extra.steps.create(number=0, answer_type="number", reference_answer="4")
-    for turn, answer in enumerate(["1", "3", "6*7"], 1):
+    for turn, answer in enumerate(["1", "3", "42"], 1):
         html = send(student_client, first, turn, answer=answer)
     assert "FUTURE_PROMPT" in html and "PRIVATE_SOLUTION" not in html
     assert not SolutionView.objects.exists()
     send(student_client, second, 1, answer="12")
     assert not SectionProgress.objects.get().finished_at
-    html = send(student_client, single, 1, answer="2^2")
+    html = send(student_client, single, 1, answer="4")
     assert html.count('data-status="solved"') == 2 and "Пункт 0" not in html
     assert "Самостоятельно —" not in html
     assert SectionProgress.objects.get().finished_at
@@ -175,7 +174,11 @@ def test_failed_render_rolls_back_reveal_and_confirmation(student_client, exerci
 @pytest.mark.parametrize(
     ("kind", "reference", "answer", "verdict"),
     [
-        ("number", "sqrt(8)", "2√2", "correct"),
+        ("number", "sqrt(8)", "2√2", None),
+        ("number", "sqrt(8)", "2,828", "correct"),
+        ("number", "-3/4", "−3/4", "correct"),
+        ("number", "4", "2+2", None),
+        ("vector", "(2; -1)", "(1+1; -1)", None),
         ("number", "1", "0,995", "correct"),
         ("number", "1", "1.0051", "wrong"),
         ("number", "1", "999/1000", "wrong"),
@@ -235,6 +238,8 @@ def test_preview_is_sanitised_and_has_no_side_effects(student_client):
     ).content.decode()
     assert r"\frac{1}{2}" in html and r"2{,}5" in html and html.count(r"\dots") == 2
     assert not student_client.post(url, {"kind": "numbers", "value": ["?", "1"]}).content
+    assert not student_client.post(url, {"kind": "number", "answer": "2+2"}).content
+    assert not student_client.post(url, {"kind": "numbers", "value": ["2+2", "1"]}).content
     assert not Attempt.objects.exists() and not PageView.objects.exists()
 
 
@@ -268,10 +273,9 @@ def graded(verdict):
     )
 
 
-def photo():
-    buf = BytesIO()
-    Image.new("RGB", (4, 4)).save(buf, "PNG")
-    return SimpleUploadedFile("test.png", buf.getvalue(), "image/png")
+PNG = b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -311,12 +315,13 @@ def test_ai_feedback_usage_and_confidentiality(exercise, student_client, grader)
     step.grading_criteria = "PRIVATE_CRITERIA"
     step.save()
     grader.return_value = graded("partial")
-    html = send(student_client, step, 1, answer="первый", photo=photo())
+    html = send(student_client, step, 1, answer="первый ⊙ α")
     assert "Частично верно" in html and "PRIVATE_SOLUTION" not in html and "analysis" not in html
     payload = grader.call_args.kwargs
     assert payload["store"] is False
     content = payload["input"][0]["content"]
-    assert content[1]["image_url"].startswith("data:image/png;base64,")
+    assert len(content) == 1 and content[0]["type"] == "input_text"
+    assert json.loads(content[0]["text"])["student_answer"] == "первый ⊙ α"
     assert "PRIVATE_SOLUTION" in content[0]["text"] and "FUTURE_PROMPT" not in content[0]["text"]
     assert "PRIVATE_CRITERIA" in content[0]["text"] and "PRIVATE_CRITERIA" not in html
     assert "student01" not in content[0]["text"]
@@ -324,37 +329,45 @@ def test_ai_feedback_usage_and_confidentiality(exercise, student_client, grader)
     assert row.ai_usage.request_id == "request-id" and row.note == "analysis"
     assert row.ai_usage.cost_usd == Decimal("0.001955")
     assert not GradingReservation.objects.exists()
-    send(student_client, step, 2, answer="первый", photo=photo())
+    assert row.photo is None and not row.photo_type
+    send(student_client, step, 2, answer="первый ⊙ α")
     assert grader.call_count == 1
-    send(student_client, step, 2, photo=photo())
+    send(student_client, step, 2, answer="второй")
     html = send(student_client, step, 3, answer="третий")
     assert "PRIVATE_SOLUTION" in html and "FUTURE_PROMPT" not in html
     assert "PRIVATE_CRITERIA" not in html
+
+
+def test_legacy_photo_remains_private(student, exercise, student_client):
+    row = Attempt.objects.create(
+        student=student,
+        step=exercise.steps.first(),
+        number=1,
+        verdict="correct",
+        photo=PNG,
+        photo_type="image/png",
+    )
     url = reverse("answer_photo", args=[row.pk])
     response = student_client.get(url)
-    assert response.content == photo().read() and "no-store" in response["Cache-Control"]
+    assert response.content == PNG and "no-store" in response["Cache-Control"]
     student_client.force_login(User.objects.create_user("another"))
     assert student_client.get(url).status_code == 404
 
 
-def test_invalid_photo_is_not_graded(student_client, exercise, grader):
+def test_uploads_disabled_before_grading(student_client, exercise, grader):
     step = exercise.steps.first()
     step.answer_type = "free_form"
     step.save()
-    for data in [b"bad image", b"x" * (5 * 1024 * 1024 + 1)]:
-        result = send(student_client, step, 1, photo=SimpleUploadedFile("bad.jpg", data))
-        assert "фото" in result
-    # A PNG with a one-byte IHDR raises ValueError in Pillow.
-    truncated = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x01IHDR\x00"
-    result = send(student_client, step, 1, photo=SimpleUploadedFile("bad.png", truncated))
-    assert "Не удалось открыть фото" in result
-
-    buf = BytesIO()
-    Image.new("RGB", (4, 4)).save(
-        buf, "PNG", save_all=True, append_images=[Image.new("RGB", (4, 4), "red")]
-    )
-    result = send(student_client, step, 1, photo=SimpleUploadedFile("animated.png", buf.getvalue()))
-    assert "Выбери одно статичное фото" in result
+    for headers in ({}, HX):
+        html = student_client.get("/materials/1/exercises/7/", headers=headers).content.decode()
+        assert 'type="file"' not in html and "Прикрепить фото" not in html
+        assert "multipart/form-data" not in html
+        assert all(f"Скопировать знак {symbol}" in html for symbol in "⊕⊙αβ")
+    for answer in ("", "Текст"):
+        photo = SimpleUploadedFile("test.png", PNG, "image/png")
+        result = send(student_client, step, 1, answer=answer, photo=photo)
+        assert "Загрузка файлов отключена" in result
+    assert "Напиши решение" in send(student_client, step, 1, answer="")
     grader.assert_not_called()
     assert not Attempt.objects.exists()
     assert not GradingReservation.objects.exists()
@@ -390,12 +403,12 @@ def test_grader_failures_preserve_turn(student_client, exercise, grader, setting
 
 def test_pending_calls_reserve_budget_for_everyone(student, settings, grader):
     settings.AI_MONTHLY_BUDGET_USD = 0.02
-    hold = usage.reserve(student, 1000, False)
+    hold = usage.reserve(student, 1000)
     other = User.objects.create_user("other")
     with pytest.raises(usage.GradingUnavailableError):
-        usage.reserve(other, 1000, False)
+        usage.reserve(other, 1000)
     hold.delete()
-    assert usage.reserve(other, 1000, False)
+    assert usage.reserve(other, 1000)
 
 
 def test_openai_sdk_quota_error_preserves_turn_and_allows_recovery(
@@ -475,7 +488,8 @@ def test_mean_exercise_progress_and_private_criteria(student_client, grader):
     for headers in [{}, HX]:
         html = student_client.get(url, headers=headers).content.decode()
         assert "Пункт 1 из 6" in html and html.count("data-number") == 2
-        assert "textarea" not in html and "data-copy-symbol" not in html
+        assert 'name="answer"' not in html
+        assert html.count("data-copy-symbol") == (0 if headers else 4)
         assert "Самостоятельно —" not in html and "С решением —" not in html
         assert "Докажи, что операция" not in html and "Сложи числа обычным способом" not in html
         assert "Засчитай" not in html and "Приведи пример" not in html
@@ -505,7 +519,7 @@ def test_mean_exercise_progress_and_private_criteria(student_client, grader):
     assert "Аксиома ассоциативности" in html and html.count("data-number") == 5
     assert "Засчитай" not in html and "Один из возможных" not in html
     triple = dict(x="-1", y="0", z="3")
-    for rhs in ("", "word", "1/0"):
+    for rhs in ("", "word", "1/0", "2+2"):
         html = send(student_client, counter, 1, **triple, lhs="5/4", rhs=rhs)
         assert "Правая часть" in html and not counter.attempt_set.exists()
     same = dict(x="2", y="4", z="2", lhs="2,5", rhs="5/2")
@@ -624,7 +638,11 @@ def test_two_calculations_and_choice_share_one_turn(student_client):
     assert "Частично верно" in html and "Новый ноль" not in html
     html = send(student_client, step, 2, value_1="11", value_2="10", choice=1)
     assert "Частично верно" in html and "Новый ноль" not in html
-    html = send(student_client, step, 3, value_1="11", value_2="22/2", choice=1)
+    for value in ("22/2", "5+6"):
+        html = send(student_client, step, 3, value_1="11", value_2=value, choice=1)
+        assert "Поле 2" in html and Attempt.objects.count() == 2
+        assert not SolutionView.objects.exists()
+    html = send(student_client, step, 3, value_1="11", value_2="11", choice=1)
     assert "Новый ноль" in html and "Пункт 2 из 4" in html
     assert Attempt.objects.count() == 3 and Attempt.objects.last().selected == [1]
     assert not SolutionView.objects.exists() and not AIUsage.objects.exists()
@@ -702,10 +720,10 @@ def test_simultaneous_different_answers_use_only_one_turn(student_client, exerci
 def test_custom_model_needs_explicit_prices(settings, student, grader):
     settings.GRADER_MODEL = "custom"
     with pytest.raises(usage.GradingUnavailableError):
-        usage.reserve(student, 1000, False)
+        usage.reserve(student, 1000)
     settings.GRADER_RATES_USD = tuple(map(Decimal, ("2", "1", "3", "7")))
     assert usage.cost(1000, 100, 200, 300) == Decimal("0.0042")
-    assert usage.reserve(student, 1000, False)
+    assert usage.reserve(student, 1000)
 
 
 def test_added_step_reopens_completed_exercise(student_client, tmp_path):

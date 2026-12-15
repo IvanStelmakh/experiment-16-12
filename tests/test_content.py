@@ -67,7 +67,11 @@ def test_import_real_content_and_insert_problem(tmp_path):
         ["Действительные числа"] * 2 + ["Векторы"] * 6 + ["Векторные пространства"] * 2
     )
     assert list(Section.objects.values_list("problems__number", flat=True)).count(None) == 1
-    assert Problem.objects.count() == 10
+    assert Problem.objects.count() == 11
+    quiz, proofs = Problem.objects.filter(section__number=2)
+    assert [quiz.number, proofs.number] == [1, 2]
+    assert quiz.steps.first().answer_type == "choice"
+    assert proofs.steps.first().answer_type == "free_form"
     properties, shifted, mean = Problem.objects.filter(section__number=1)
     assert [properties.number, shifted.number, mean.number] == [1, 2, 3]
     assert [properties.order, shifted.order, mean.order] == [1, 2, 3]
@@ -129,7 +133,7 @@ $(2+4)/2=3$.
     path.write_text(path.read_text().replace("тип: число", "тип: пропуск"))
     with pytest.raises(CommandError, match=r"problems/1.md:\d+: expected тип"):
         call_command("import_content", folder)
-    assert Problem.objects.count() == 11
+    assert Problem.objects.count() == 12
     assert Problem.objects.get(section__number=1, number=3).pk == original.pk
 
 
@@ -147,6 +151,32 @@ def test_invalid_numeric_fields_fail_import(tmp_path, values, error):
     source = Source(tmp_path / "problems.md", ["тип: числа", *values.splitlines()], [])
     with pytest.raises(ContentError, match=error):
         read_answer(source, 0, len(source.lines))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("original,invalid", [("1/2", "sqrt(2)"), ("11", "pi")])
+def test_unanswerable_group_stops_import_at_field_line(tmp_path, original, invalid):
+    folder = tmp_path / "content"
+    shutil.copytree(settings.CONTENT_DIR, folder)
+    path = folder / "problems" / "1.md"
+    lines = path.read_text().splitlines()
+    index = next(i for i, line in enumerate(lines) if line.endswith(f" | {original}"))
+    lines[index] = lines[index].removesuffix(original) + invalid
+    path.write_text("\n".join(lines))
+    with pytest.raises(CommandError) as error:
+        call_command("import_content", folder)
+    assert str(error.value).startswith(f"{path}:{index + 1}: field answer must fit exactly")
+    assert not Section.objects.exists()
+
+
+def test_grouped_reference_must_have_a_short_exact_representation(tmp_path):
+    # A terminating decimal may fit when the reduced fraction is over 200 characters.
+    lines = ["тип: числа", "- x | sqrt(4)", "- y | (10^100-1)/(10^100*10^50)"]
+    source = Source(tmp_path / "problems.md", lines, [])
+    assert read_answer(source, 0, len(lines))["number_labels"] == ["x", "y"]
+    lines[2] = "- y | 1/(10^100*10^100)"
+    with pytest.raises(ContentError, match="problems.md:3: field answer must fit exactly"):
+        read_answer(source, 0, len(lines))
 
 
 @pytest.mark.parametrize(
@@ -230,7 +260,12 @@ def test_reference_answers_use_the_shared_numeric_parser(tmp_path):
     with pytest.raises(InputError):
         read_number("2 3")
     assert read_number("2,5").expr == Rational(5, 2)
-    assert read_number("2sqrt(9)").expr == 6
+    assert read_number("2sqrt(9)", reference=True).expr == 6
+    assert read_number(" −3 / 4 ").expr == Rational(-3, 4)
+    assert read_number("+0.75").expr == Rational(3, 4)
+    for calculation in ("2+2", "6-2", "2×2", "2^2", "sqrt(16)", "π", "4=4", "8/2", "2/4", "1/2/3"):
+        with pytest.raises(InputError):
+            read_number(calculation)
     values = read_vector("(Rational(1,2); cos(pi))", reference=True)
     assert [value.expr for value in values] == [Rational(1, 2), -1]
 

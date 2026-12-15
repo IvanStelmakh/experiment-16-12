@@ -91,7 +91,6 @@ ANSWER_EXAMPLES = [
         "title": "Коммутативность операции",
         "answer_type": "free_form",
         "prompt": r"Докажи $x \oplus y = y \oplus x$.",
-        "show_oplus": True,
         "accepting": True,
         "turn": 3,
         "last": {
@@ -186,6 +185,10 @@ class StyleGuideView(StaffOnlyMixin, TemplateView):
         "radii": RADII,
         "answer_examples": ANSWER_EXAMPLES,
         "sample_problem": {"pk": 0, "status": "assisted"},
+        "sample_messages": [
+            {"role": "user", "text": "Как понять, что два вектора равны?"},
+            {"role": "assistant", "text": "Сравни их компоненты. Равны ли $(2; 3)$ и $(3; 2)$?"},
+        ],
         "intro": {
             "title": "Векторные пространства",
             "text": (

@@ -5,7 +5,7 @@
     {% for item in problems %}
       {% url 'exercise' section.number item.number as link %}
       <a href="{{ link }}" hx-get="{{ link }}" aria-label="Упражнение {{ forloop.counter }}"
-         data-status="{{ item.status }}"
+         data-status="{{ item.status }}" data-exercise-number="{{ item.number }}"
          title="{% if item.status == 'solved' %}Решено самостоятельно{% elif item.status == 'assisted' %}С решением{% elif item.status == 'started' %}В процессе{% else %}Не начато{% endif %}"
          {% if item == problem %}aria-current="page"{% endif %}>{{ forloop.counter }}</a>
     {% endfor %}

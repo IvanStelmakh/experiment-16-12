@@ -1,0 +1,65 @@
+{% load content %}
+{% if section %}
+  {% url 'section_assistant' section.number as chat_url %}
+{% else %}
+  {% url 'general_assistant' as chat_url %}
+{% endif %}
+<div class="chat" data-chat data-student="{{ user.pk }}" data-question="{{ chat_pending }}">
+  <header class="chat-heading">
+    {% if section %}
+      <span class="chat-grip" tabindex="0" role="group" aria-label="Перемещение окна. Используй стрелки для перемещения, Home — чтобы вернуть окно в левый нижний угол."
+            title="Перетащи окно за заголовок или используй стрелки. Home — вернуть в левый нижний угол.">
+        <svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="4" r="1.5"/><circle cx="11" cy="4" r="1.5"/>
+          <circle cx="5" cy="10" r="1.5"/><circle cx="11" cy="10" r="1.5"/>
+          <circle cx="5" cy="16" r="1.5"/><circle cx="11" cy="16" r="1.5"/>
+        </svg>
+      </span>
+    {% endif %}
+    {% if section %}{% include "ai/partials/cat.html" %}{% else %}{% include "ai/partials/sparkle.html" %}{% endif %}
+    <div class="chat-title">
+      <h2 class="h3">Спроси ИИ</h2>
+      {% if section %}<p class="text-sm text-secondary">{{ section.title|plain_title }}</p>{% endif %}
+    </div>
+    {% if section %}
+      <button type="button" class="btn btn--sm btn--ghost" data-expand aria-pressed="false">Развернуть</button>
+      <button type="button" class="icon-btn" data-fold aria-label="Свернуть помощника">
+        <svg width="20" height="20" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 10h12"/></svg>
+      </button>
+    {% endif %}
+  </header>
+  <div class="chat-log" role="log" aria-label="История переписки" tabindex="0" {% if not chat_messages %}hidden{% endif %}>
+    {% include "ai/partials/messages.html" %}
+  </div>
+  <div class="chat-welcome" {% if chat_messages %}hidden{% endif %}>
+    {% if section %}
+      <h3 class="h3">Что разберём?</h3>
+      <p class="text-secondary text-sm">Могу объяснить теорию на другом примере{% if problem %} или подсказать, с чего начать упражнение{% else %} или помочь повторить главное{% endif %}.</p>
+    {% endif %}
+    <div class="chat-examples row" aria-label="Примеры вопросов">
+      {% if section %}
+        <button type="button" class="chip chip--sm" {% if user.is_staff or preview %}disabled{% endif %}>Объясни главную идею раздела</button>
+        <button type="button" class="chip chip--sm" {% if user.is_staff or preview %}disabled{% endif %}>Задай вопрос для самопроверки</button>
+      {% else %}
+        <button type="button" class="chip chip--sm" {% if user.is_staff or preview %}disabled{% endif %}>Почему функция может быть вектором?</button>
+        <button type="button" class="chip chip--sm" {% if user.is_staff or preview %}disabled{% endif %}>Как найти нулевой вектор?</button>
+      {% endif %}
+    </div>
+  </div>
+  <form method="post" action="{{ chat_url }}">
+    {% csrf_token %}
+    <div class="chat-input">
+      <textarea name="text" rows="2" required maxlength="2000" aria-label="Вопрос для ИИ"
+                aria-describedby="symbol-hint-chat"
+                placeholder="Напиши свой вопрос…" {% if user.is_staff or preview %}disabled{% endif %}></textarea>
+      <button class="icon-btn" type="submit" disabled aria-label="Отправить вопрос">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M10 16V4M4 10l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    {% include "core/partials/symbols.html" with field_id="chat" only %}
+    <p class="text-sm answer-error" role="alert" hidden></p>
+  </form>
+  <p class="text-xs text-secondary chat-notice">Переписка сохраняется для исследования.</p>
+</div>

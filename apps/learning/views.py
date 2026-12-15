@@ -7,12 +7,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.ai.usage import GradingUnavailableError
+from apps.ai.views import chat_page
 from apps.content.models import Definition, Intro, Problem, ProblemStep, Section
 from apps.content.numbers import InputError
 
 from . import answers, checking
 from .models import Attempt, IntroAcknowledgement, PageView, SectionProgress
-from .progress import practice_context
+from .progress import practice_context, practice_started
 
 
 def course_sections(student):
@@ -47,6 +48,7 @@ def home(request):
             "sections": sections,
             "total": len(sections),
             "finished": sum(section.finished for section in sections),
+            **chat_page(request.user),
         },
     )
     if not request.user.is_staff:
@@ -105,15 +107,6 @@ def record_opening(student, section, problem):
         section=section,
         problem=problem,
         page=PageView.Page.EXERCISE if problem else PageView.Page.THEORY,
-    )
-
-
-def practice_started(student, section):
-    return (
-        student.is_staff
-        or SectionProgress.objects.filter(
-            student=student, section=section, practice_started=True
-        ).exists()
     )
 
 
@@ -181,6 +174,7 @@ def reader(request, section_number, problem_number=None):
     context["next_section"] = next((item for item in sections if item.order > section.order), None)
     if fragment:
         return render(request, "learning/partials/practice.html", context)
+    context.update(chat_page(request.user, section))
     return render(request, "core/materials.html", context)
 
 
@@ -232,6 +226,8 @@ def answer_response(request, problem, step_id, error=""):
         submitted=step_id,
     )
     template = "learning/partials/answer_result.html" if request.htmx else "core/materials.html"
+    if not request.htmx:
+        context.update(chat_page(request.user, section))
     return render(request, template, context)
 
 

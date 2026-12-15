@@ -5,6 +5,7 @@
 {% block extra_scripts %}
   <script defer src="{% static 'js/home.js' %}"></script>
   <script defer src="{% static 'js/reader.js' %}"></script>
+  <script defer src="{% static 'js/assistant.js' %}"></script>
 {% endblock %}
 
 {% block extra_head %}
@@ -163,7 +164,7 @@
     <div class="field">
       <label class="field__label" for="sg-answer">Ответ</label>
       <input class="input" id="sg-answer" placeholder="Например, -1">
-      <span class="field__help">Можно писать дроби, sqrt и pi.</span>
+      <span class="field__help">Введи только результат вычислений. Дроби сократи.</span>
     </div>
     <div class="field">
       <label class="field__label" for="sg-wrong">С ошибкой</label>
@@ -172,7 +173,8 @@
     </div>
     <div class="field">
       <label class="field__label" for="sg-text">Развёрнутый ответ</label>
-      <textarea class="textarea" id="sg-text" placeholder="Markdown и формулы в $…$"></textarea>
+      <textarea class="textarea" id="sg-text" aria-describedby="symbol-hint-sg-text" placeholder="Markdown и формулы в $…$"></textarea>
+      {% include "core/partials/symbols.html" with field_id="sg-text" only %}
     </div>
     <div class="field">
       <label class="field__label" for="sg-select">Выбор из списка</label>
@@ -279,13 +281,15 @@
         <a href="/materials/3/exercises/3/" data-status="started" aria-current="page">3</a>
         <a href="/materials/3/exercises/4/">4</a>
       </nav>
+      <h3 class="h2 exercise-title">Упражнение 3</h3>
+      {% include "ai/partials/section.html" with section=sections.1 preview=True chat_messages=sample_messages %}
       <div class="step-list sg-form stack" data-math>
         {% include "learning/partials/steps.html" with steps=answer_examples step_count=answer_examples|length problem=sample_problem preview=True %}
         <div class="answer-preview field">
           {% include "learning/partials/answer_preview.html" with answer="Рассмотрим координату $u_i$." %}
         </div>
         <div class="answer-error">
-          {% include "learning/partials/answer_error.html" with error="Напиши решение или прикрепи фото." %}
+          {% include "learning/partials/answer_error.html" with error="Напиши решение в поле ответа." %}
         </div>
       </div>
       <div class="exercise-move row">

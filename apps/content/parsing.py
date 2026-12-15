@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .models import ProblemStep
-from .numbers import InputError, read_number, read_vector
+from .numbers import InputError, fits_exact_field, read_number, read_vector
 from .rendering import DISPLAY_MATH_RE
 
 SECTIONS = range(1, 5)
@@ -145,9 +145,15 @@ def read_answer(source, start, end):
             if match[3] and not re.fullmatch(r"[1-9][0-9]*", match[2]):
                 source.fail(i, "expected a positive property number")
             try:
-                read_number(match[2], reference=True)
-            except (InputError, ArithmeticError, RecursionError):
+                value = read_number(match[2], reference=True)
+                fits = fits_exact_field(value)
+            except (ValueError, ArithmeticError, RecursionError):
                 source.fail(i, "unreadable field answer")
+            if not fits:
+                source.fail(
+                    i,
+                    "field answer must fit exactly as an integer, decimal or reduced fraction",
+                )
             labels.append(match[1])
             values.append(match[2])
             if match[3]:

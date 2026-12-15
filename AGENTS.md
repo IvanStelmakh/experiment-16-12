@@ -4,13 +4,13 @@ This Django app teaches «Векторные пространства» to about
 
 ## Start here
 
-1. Read the [handoff](SPEC.md#handoff) and [build order](SPEC.md#build-order). Steps 1–4 are on `main`. Free-form grading works with OpenAI configured. The next planned feature is the **Step 5 section assistant**. The home composer stays disabled until Step 6.
+1. Read the [handoff](SPEC.md#handoff) and [build order](SPEC.md#build-order) for current status and approved work. Both assistants and free-form grading use OpenAI when configured.
 2. Check `git status --short --branch` and `git log -3 --oneline` in this checkout. The default branch is `main` in [IvanStelmakh/experiment-16-12](https://github.com/IvanStelmakh/experiment-16-12). Preserve local edits, especially changes the author has made in `content/problems/` since the last import.
 3. Use [README.md](README.md) for setup and smoke tests. Read [SPEC.md](SPEC.md) before a new build step and revisit the relevant sections for smaller changes. For a new step, propose a plan and wait for approval. Surface unresolved conflicts before coding. Continue already approved work without repeating the approval process.
 4. Keep decisions and status in the spec during the same change. Mark a step complete when the user confirms it. Keep this guide focused on working practices. Update the README and `.env.example` when setup or configuration changes.
 5. Run checks, summarise changes and leave them uncommitted for review. Commit or push only on explicit request. Aim for one commit per completed step.
 
-**Deferred by the user.** Step 4 review finding 1 remains open. In Section 3, some revealed solutions give away the next conclusion. See [the affected exercises](SPEC.md#deferred-review-finding). Leave them alone until the user reopens the issue. Findings 2–4 were fixed in `2a088a4`.
+**Deferred by the user.** Step 4 review finding 1 concerned an earlier version of Section 3. Keep the [safeguard for «Вывод» questions](SPEC.md#deferred-review-finding) and leave the authored solutions alone until the user reopens the issue. Findings 2–4 were fixed in `2a088a4`.
 
 ## Run locally
 
@@ -39,6 +39,7 @@ uv run python manage.py runserver 8010
 | Reader, views and completion | `apps/learning/views.py`, `progress.py`, `models.py` |
 | Submissions and local checking | `apps/learning/answers.py`, `checking.py`, `apps/content/numbers.py` |
 | OpenAI grading and accounting | `apps/ai/grading.py`, `usage.py`, `models.py` |
+| Assistant context, streaming and panels | `apps/ai/context.py`, `assistant.py`, `views.py`, `templates/ai/partials/`, `static/js/assistant.js` |
 | Pages and HTMX fragments | `templates/core/`, `templates/learning/partials/`, `static/js/home.js`, `reader.js`, `answers.js`, `app.js` |
 | University design kit | `static/css/tokens.css`, `static/css/base.css`, `apps/styleguide/` |
 
@@ -65,7 +66,7 @@ Use `apps/<name>/` with `name = "apps.<name>"` for Django apps. Keep HTMX fragme
 ## AI and study data
 
 - Use the official OpenAI Python SDK and Responses API with `store=False`. Read keys, models, limits and rate overrides from Django settings. Check the daily limit and reserve monthly budget before grading. Match rates to the configured model and count billable calls even when the response is unusable. Mock the provider in tests.
-- Follow [assistant requirements](SPEC.md#ai-assistants) when those steps are approved. Give hints on unsolved work. Keep future prompts private. The general assistant receives only longread content. Plan for per-student history, a storage notice and token and cost records.
+- Follow the [assistant requirements](SPEC.md#ai-assistants). Keep future prompts, private criteria and unrevealed answers for unsolved work out of assistant input. The general assistant receives only longread content. Preserve separate histories, the study notice and usage records. Mock streaming and test disconnects.
 - Identify students by generated login only. Keep names and emails out of the study data. Key future exports by login. Never send a login to the grader.
 
 ## Verify before handoff

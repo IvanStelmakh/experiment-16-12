@@ -2,7 +2,7 @@
 {% include "learning/partials/practice_header.html" %}
 <div class="pane-scroll" tabindex="0" data-math>
   <div class="exercise-body stack">
-    <h3 class="h2" tabindex="-1">Упражнение {{ position }}</h3>
+    <h3 class="h2 exercise-title" tabindex="-1" data-exercise="{{ position }}">Упражнение {{ position }}</h3>
     <div class="prose">{{ problem.statement|markdown }}</div>
     <div class="step-list stack" hx-swap="innerHTML settle:0ms">
       {% include "learning/partials/steps.html" %}

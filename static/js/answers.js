@@ -101,36 +101,8 @@
     const form = field.closest(".answer-form");
     if (!form) return;
     form.querySelector(".answer-error").replaceChildren();
-    if (field.name === "photo") {
-      const info = form.querySelector(".photo-selection");
-      info.hidden = !field.files.length;
-      info.querySelector("span").textContent = field.files[0]?.name || "";
-      return;
-    }
     save(form);
     if (field.name === "answer" || field.hasAttribute("data-number")) preview(form);
-  });
-  practice.addEventListener("click", event => {
-    if (!event.target.matches("[data-remove]")) return;
-    const input = event.target.form.elements.photo;
-    input.value = "";
-    input.dispatchEvent(new Event("input", {bubbles: true}));
-    input.focus();
-  });
-
-  practice.addEventListener("click", async event => {
-    const button = event.target.closest("[data-copy-symbol]");
-    if (!button) return;
-    const symbol = button.querySelector("span");
-    const hint = button.nextElementSibling;
-    try {
-      await navigator.clipboard.writeText(symbol.textContent);
-      hint.textContent = "Знак скопирован. Вставь его в ответ.";
-    } catch {
-      // Manual copying still works when clipboard access is unavailable.
-      window.getSelection()?.selectAllChildren(symbol);
-      hint.textContent = "Скопируй выделенный знак вручную.";
-    }
   });
 
   // Exercise navigation can finish while a previous step is still being graded.

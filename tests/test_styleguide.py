@@ -23,8 +23,8 @@ def test_styleguide_for_staff(admin_client_staff):
     assert "Прочитай материал, прежде чем приступить к задачам." in html
     assert "Перейти к упражнениям" in html
     assert "Заключение" in html and "4. Заключение" not in html
-    assert "Прикрепить фото" in html
-    assert "Скопировать знак ⊕" in html
+    assert "Прикрепить фото" not in html and 'type="file"' not in html
+    assert all(f"Скопировать знак {symbol}" in html for symbol in "⊕⊙αβ")
     assert "Самостоятельно —" not in html
     assert html.count("data-number") == 14
     assert "Пункт 1 из 10" in html and "property-table" in html

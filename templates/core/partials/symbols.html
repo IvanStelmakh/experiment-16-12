@@ -1,0 +1,12 @@
+<div class="answer-symbol">
+  <div class="symbol-keys" role="group" aria-label="Специальные символы">
+    {% for symbol in "⊕⊙αβ" %}
+      <button type="button" class="btn btn--muted" data-copy-symbol
+              aria-label="Скопировать знак {{ symbol }}" title="Скопировать знак {{ symbol }}"><span>{{ symbol }}</span></button>
+    {% endfor %}
+  </div>
+  <div class="symbol-hint text-xs text-secondary">
+    <span id="symbol-hint-{{ field_id }}">Если тебе нужно написать специальный символ, скопируй его и вставь в поле</span>
+    <span role="status"></span>
+  </div>
+</div>

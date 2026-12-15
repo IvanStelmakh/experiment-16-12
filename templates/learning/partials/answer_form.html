@@ -1,13 +1,13 @@
 {% load content %}
 {% url 'submit_answer' problem.pk step.pk step.turn as action %}
-<form class="answer-form stack" method="post" enctype="multipart/form-data" action="{{ action }}"
-      hx-post="{{ action }}" hx-encoding="multipart/form-data" hx-sync="this:drop"
+<form class="answer-form stack" method="post" action="{{ action }}"
+      hx-post="{{ action }}" hx-sync="this:drop"
       hx-target="closest .step-list" hx-disabled-elt="find fieldset"
       data-answer-request data-kind="{{ step.answer_type }}" data-preview="{% url 'answer_preview' %}">
   {% csrf_token %}
   <fieldset class="field" {% if preview %}disabled{% endif %}>
     {% if step.numeric_fields %}
-      <legend class="text-sm text-secondary">{% if step.property_names %}Введи номер свойства для каждого равенства.{% else %}Введи точные значения. Можно использовать дроби, например 3/4.{% endif %}</legend>
+      <legend class="text-sm text-secondary">{% if step.property_names %}Введи номер свойства для каждого равенства.{% else %}Введи только точные результаты. Можно использовать несократимые дроби, например 3/4.{% endif %}</legend>
       <div class="answer-numbers{% if step.property_names %} answer-properties{% endif %}">
         {% for name, label in step.numeric_fields %}
           <label class="field{% if name == 'x' or name == 'y' or name == 'z' or name == 'alpha' %} operand{% endif %}">
@@ -39,35 +39,14 @@
     {% elif not step.numeric_fields %}
       <label class="text-sm" for="answer-{{ step.pk }}">Твой ответ</label>
       {% if step.answer_type == "free_form" %}
-        {% if step.show_oplus %}
-          <div class="answer-symbol text-sm text-secondary">
-            <button type="button" class="btn btn--muted btn--sm" data-copy-symbol
-                    aria-label="Скопировать знак ⊕" title="Скопировать знак ⊕">
-              <span>⊕</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                <rect x="8" y="8" width="13" height="13" rx="2"/>
-                <path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>
-              </svg>
-            </button>
-            <span id="symbol-hint-{{ step.pk }}" role="status">Скопируй знак и вставь его в ответ.</span>
-          </div>
-        {% endif %}
         <textarea class="textarea" name="answer" id="answer-{{ step.pk }}" rows="4" maxlength="10000"
-                  {% if step.show_oplus %}aria-describedby="symbol-hint-{{ step.pk }}"{% endif %}
+                  aria-describedby="symbol-hint-{{ step.pk }}"
                   placeholder="Напиши решение. Формулы можно вводить в $…$"></textarea>
-        <div class="photo-controls row">
-          <label class="attach btn btn--secondary btn--sm">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg>
-            Прикрепить фото
-            <input type="file" name="photo" accept="image/jpeg,image/png,image/webp">
-          </label>
-          <span class="text-xs text-secondary">JPEG, PNG или WebP до 5 МБ</span>
-        </div>
-        <div class="photo-selection row text-sm" hidden>
-          <span></span><button class="btn btn--ghost btn--sm" type="button" data-remove>Убрать фото</button>
-        </div>
+        {% include "core/partials/symbols.html" with field_id=step.pk only %}
       {% else %}
+        <span class="text-sm text-secondary" id="number-hint-{{ step.pk }}">Введи только результат вычислений. Дроби сократи.</span>
         <input class="input" type="text" name="answer" id="answer-{{ step.pk }}" maxlength="2000"
+               aria-describedby="number-hint-{{ step.pk }}"
                placeholder="{% if step.answer_type == 'vector' %}Например, (2; -1; 3){% else %}Например, 3/4 или 0,75{% endif %}">
       {% endif %}
       <div class="answer-preview field" hidden></div>

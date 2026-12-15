@@ -9,6 +9,15 @@ from .checking import format_fields, reference_values
 from .models import Attempt, SectionProgress, SolutionView
 
 
+def practice_started(student, section):
+    return (
+        student.is_staff
+        or SectionProgress.objects.filter(
+            student=student, section=section, practice_started=True
+        ).exists()
+    )
+
+
 def student_steps(student, **filters):
     steps = ProblemStep.objects.filter(**filters).prefetch_related(
         Prefetch(
@@ -41,13 +50,9 @@ def update_completion(student, section):
         ).update(finished_at=timezone.now())
 
 
-def show_step(step, problem):
+def show_step(step):
     step.turn = len(step.attempts) + 1
     step.accepting = not step.done and not step.reveal
-    if step.answer_type == ProblemStep.AnswerType.FREE_FORM and step.accepting:
-        step.show_oplus = any(
-            r"\oplus" in text or "⊕" in text for text in (problem.statement, step.prompt)
-        )
     if step.property_names and (step.done or step.reveal):
         step.property_rows = list(
             zip(
@@ -74,10 +79,23 @@ def show_step(step, problem):
     return step
 
 
-def practice_context(student, problems, selected):
+def steps_by_problem(student, problems):
     by_problem = {item.pk: [] for item in problems}
     for step in student_steps(student, problem__in=problems):
         by_problem[step.problem_id].append(step)
+    return by_problem
+
+
+def visible_steps(steps):
+    """Include the first unfinished step, even while its solution awaits confirmation."""
+    for step in steps:
+        yield step
+        if not step.done:
+            break
+
+
+def practice_context(student, problems, selected):
+    by_problem = steps_by_problem(student, problems)
 
     for problem in problems:
         steps = by_problem[problem.pk]
@@ -88,11 +106,7 @@ def practice_context(student, problems, selected):
         else:
             problem.status = "new"
 
-    visible = []
     steps = by_problem[selected.pk]
-    for step in steps:
-        visible.append(show_step(step, selected))
-        if not step.done:
-            break
+    visible = [show_step(step) for step in visible_steps(steps)]
 
     return {"steps": visible, "step_count": len(steps)}

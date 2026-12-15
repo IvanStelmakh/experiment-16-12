@@ -1,6 +1,7 @@
 import math
 import re
 from dataclasses import dataclass
+from decimal import Decimal, localcontext
 
 import sympy
 
@@ -13,12 +14,11 @@ class InputError(ValueError):
     """The answer can't be read (not an attempt): the message is for the student."""
 
 
-TOKEN_PATTERN = (
-    r"\s*(?:(?P<number>\d+(?:[{decimal}]\d+)?)|(?P<name>[a-zA-Zа-яА-Яπ]+)"
-    r"|(?P<op>\*\*|[-+*/^()√·×:{separator}]))"
+RESULT = re.compile(r"([+-]?[0-9]+)(?:[.,][0-9]+|\s*/\s*([0-9]+))?")
+REFERENCE_TOKEN_RE = re.compile(
+    r"\s*(?:(?P<number>\d+(?:\.\d+)?)|(?P<name>[a-zA-Zа-яА-Яπ]+)"
+    r"|(?P<op>\*\*|[-+*/^()√·×:,]))"
 )
-TOKEN_RE = re.compile(TOKEN_PATTERN.format(decimal=".,", separator=""))
-REFERENCE_TOKEN_RE = re.compile(TOKEN_PATTERN.format(decimal=".", separator=","))
 NAMES = {"sqrt": "sqrt", "pi": "pi", "π": "pi", "корень": "sqrt"}
 REFERENCE_FUNCTIONS = {"sin": sympy.sin, "cos": sympy.cos, "tan": sympy.tan}
 REFERENCE_NAMES = NAMES | {name: name for name in (*REFERENCE_FUNCTIONS, "Rational")}
@@ -32,7 +32,46 @@ class Value:
     bracketed: bool = False  # «(…)»: \frac drops the brackets
 
 
-class Parser:
+def literal(text):
+    tex = re.sub(r"[.,]", "{,}", text)
+    return Value(sympy.Rational(text.replace(",", ".")), tex, "." in text or "," in text)
+
+
+def read_result(text):
+    """Student fields take one final value, including exact non-integer fractions."""
+    text = text.strip().replace("−", "-")
+    if not text:
+        raise InputError("Введи ответ.")
+    match = RESULT.fullmatch(text)
+    if not match:
+        raise InputError("Введи только результат вычислений, например −2, 0,5 или 3/4.")
+    if match[2] is None:
+        return literal(text.removeprefix("+"))
+    numerator, denominator = int(match[1]), int(match[2])
+    if not denominator:
+        raise InputError("Деление на ноль.")
+    if denominator == 1 or math.gcd(numerator, denominator) != 1:
+        raise InputError("Сократи дробь или запиши результат целым числом.")
+    sign = "-" if numerator < 0 else ""
+    tex = rf"{sign}\frac{{{abs(numerator)}}}{{{denominator}}}"
+    return Value(sympy.Rational(numerator, denominator), tex)
+
+
+def fits_exact_field(value):
+    """A grouped field has no tolerance for an approximation."""
+    number = sympy.simplify(value.expr)
+    if not number.is_Rational:
+        return False
+    if len(str(number)) <= MAX_LENGTH:
+        return True
+    # A terminating decimal may be shorter than its reduced fraction.
+    with localcontext() as ctx:
+        ctx.prec = MAX_LENGTH
+        decimal = format(Decimal(int(number.p)) / Decimal(int(number.q)), "f")
+    return len(decimal) <= MAX_LENGTH and read_result(decimal).expr == number
+
+
+class ReferenceParser:
     """
     expr   := term (("+" | "-") term)*
     term   := unary (("*" | "/") unary | unary)*      (the second form: 2sqrt(3))
@@ -41,20 +80,18 @@ class Parser:
     atom   := number | "pi" | "sqrt" "(" expr ")" | "√" atom | "(" expr ")"
     """
 
-    def __init__(self, text, *, reference=False):
+    def __init__(self, text):
         self.tokens = []
         position = 0
         text = text.strip()
-        token_pattern = REFERENCE_TOKEN_RE if reference else TOKEN_RE
-        names = REFERENCE_NAMES if reference else NAMES
         while position < len(text):
-            match = token_pattern.match(text, position)
+            match = REFERENCE_TOKEN_RE.match(text, position)
             if not match or match.end() == position:
                 raise InputError(f"Не получилось прочитать «{text[position:].strip()[:10]}».")
             kind = match.lastgroup
             value = match.group(kind)
             if kind == "name":
-                if not (name := names.get(value, names.get(value.lower()))):
+                if not (name := REFERENCE_NAMES.get(value, REFERENCE_NAMES.get(value.lower()))):
                     raise InputError(f"Неизвестное обозначение «{value}».")
                 value = name
             if kind == "op":
@@ -144,9 +181,7 @@ class Parser:
     def atom(self):
         kind, value = self.take()
         if kind == "number":
-            decimal = "." in value or "," in value
-            tex = re.sub(r"[.,]", "{,}", value)  # the Russian decimal comma
-            return Value(sympy.Rational(value.replace(",", ".")), tex, decimal)
+            return literal(value)
         if value == "pi":
             return Value(sympy.pi, r"\pi")
         if value == "sqrt":
@@ -204,7 +239,9 @@ def read_number(text, *, reference=False):
     """Parse a student answer or the reference grammar used by import and grading."""
     if len(text) > MAX_LENGTH:
         raise InputError("Слишком длинный ответ.")
-    value = Parser(text, reference=reference).parse()
+    if not reference:
+        return read_result(text)
+    value = ReferenceParser(text).parse()
     if not value.expr.is_real:
         raise InputError("Ответ должен быть действительным числом.")
     return value

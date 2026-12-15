@@ -1197,11 +1197,13 @@ a.card:hover {
 
 /* --- Math (KaTeX) ------------------------------------------------------------ */
 
-/* Long display formulas scroll inside their own box on phones, never the page. */
+/* Keep the extents of stacked fractions and matrices inside the scroll
+   area. Take the extra padding from KaTeX's default 1em display margin. */
 .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
-  padding-block: var(--space-1);
+  padding-block: var(--space-2);
+  margin-block: calc(1em - var(--space-1));
 }
 
 .katex {
@@ -1216,6 +1218,27 @@ a.card:hover {
    zero width: the reset's max-width: 100% would squash them to nothing. */
 .katex svg {
   max-width: none;
+}
+
+/* KaTeX uses a zero-width space to establish the baseline of a fraction or
+   matrix. Give the cell a real line box even if WebKit drops that glyph. */
+.katex .vlist-s::after {
+  content: "";
+  display: inline-block;
+  height: 2px;
+}
+
+.prose .katex:not(.katex-display .katex) {
+  display: inline-block;
+  /* The padding protects tall formulas. Keep it outside the width limit so
+     a label sized to a single digit still has room for the whole digit. */
+  box-sizing: content-box;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-1);
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-1));
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
 }
 
 
@@ -1269,7 +1292,7 @@ a.card:hover {
   clear: both;
   padding-top: var(--space-4);
 }
-.course-intro__card, .assistant-preview__composer {
+.course-intro__card, .home-chat .chat {
   padding: var(--space-4);
   background: var(--color-white);
   border-radius: var(--radius-md);
@@ -1293,50 +1316,6 @@ a.card:hover {
   display: block;
   margin-top: var(--space-2);
   color: var(--color-danger-text);
-}
-.assistant-preview {
-  clear: both;
-  padding-top: var(--space-5);
-}
-.assistant-preview__composer header {
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-}
-.assistant-preview__composer header svg { color: var(--color-accent-violet); }
-.assistant-preview__composer header span {
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-surface);
-  border-radius: var(--radius-pill);
-}
-.assistant-preview__composer textarea {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  resize: none;
-  background: transparent;
-  opacity: 1;
-}
-.assistant-preview__composer textarea::placeholder { color: var(--color-text-secondary); }
-.assistant-preview__composer .icon-btn {
-  align-self: flex-end;
-  width: var(--control-h-md);
-  height: var(--control-h-md);
-  background: var(--color-primary);
-  color: var(--color-white);
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.assistant-preview__examples {
-  list-style: none;
-  gap: var(--space-2);
-  padding: 0;
-  margin: var(--space-3) 0 0;
-}
-.assistant-preview__examples li {
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-pill);
-  background: var(--color-white);
 }
 .course-definitions { margin-top: var(--space-8); }
 .course-definitions .h2 { margin-bottom: var(--space-6); }
@@ -1383,8 +1362,8 @@ a.card:hover {
     font-size: var(--text-md);
     padding-inline: var(--space-4);
   }
-  .course-intro__body, .assistant-preview { padding-top: var(--space-6); }
-  .course-intro__card, .assistant-preview__composer { padding: var(--space-6); }
+  .course-intro__body, .home-chat { padding-top: var(--space-6); }
+  .course-intro__card, .home-chat .chat { padding: var(--space-6); }
 }
 @media (min-width: 1024px) {
   .course-surface { width: 58%; }
@@ -1459,7 +1438,7 @@ a.card:hover {
 }
 .exercise-move, .section-drawer .row { justify-content: space-between; }
 
-.reader { height: calc(100dvh - var(--header-h) - 1px); }
+.reader { position: relative; height: calc(100dvh - var(--header-h) - 1px); }
 .reader-layout {
   --sidebar-width: clamp(14rem, 21vw, 18rem);
   display: grid;
@@ -1554,6 +1533,8 @@ a.card:hover {
   padding: var(--space-5) var(--gutter) var(--space-12);
   flex: 1;
   overscroll-behavior: contain;
+  /* Keep the reader's saved offsets when chat resizes the columns. */
+  overflow-anchor: none;
 }
 .pane-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--color-link); }
 .pane-scroll > * { max-width: 45rem; margin-inline: auto; }
@@ -1623,17 +1604,6 @@ a.card:hover {
   text-align: left;
 }
 .prose th { background: var(--color-surface); }
-.prose .katex:not(.katex-display .katex) {
-  display: inline-block;
-  max-width: 100%;
-  /* KaTeX's subscript boxes extend slightly past the visible formula.
-     Give them room without changing the spacing of the surrounding text. */
-  padding: var(--space-1);
-  margin: calc(-1 * var(--space-1));
-  overflow-x: auto;
-  overflow-y: hidden;
-  vertical-align: middle;
-}
 @media (max-width: 1023.98px) {
   .reader[data-pane="theory"] #practice,
   .reader[data-pane="practice"] .theory { visibility: hidden; }
@@ -1704,7 +1674,6 @@ a.card:hover {
 /* Keep the limit in view while typing or reading a long response on a phone. */
 #practice .pane-scroll {
   scroll-padding-top: var(--space-12);
-  overflow-anchor: none;
 }
 .exercise-step .step-meta {
   padding-block: var(--space-1);
@@ -1807,14 +1776,25 @@ a.card:hover {
 }
 .answer-symbol {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-3);
 }
-.answer-symbol button span {
+.symbol-keys { display: flex; gap: var(--space-1); }
+.symbol-keys .btn {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
   font-size: var(--text-lg);
+}
+.symbol-keys span {
   -webkit-user-select: all;
   user-select: all;
 }
+.symbol-hint { display: grid; flex: 1 1 12rem; }
+.symbol-hint span { grid-area: 1 / 1; align-self: center; }
+.symbol-hint:has([role=status]:not(:empty)) span:first-child { visibility: hidden; }
+.chat .answer-symbol { margin-top: var(--space-2); }
 .step-conclusion {
   border-left: var(--space-1) solid var(--color-accent-orange);
   padding-left: var(--space-4);
@@ -1825,11 +1805,6 @@ a.card:hover {
 .answer-form.htmx-request button[type=submit] span:first-child,
 .answer-error:empty { display: none; }
 .answer-error { color: var(--color-danger-text); overflow-wrap: anywhere; }
-.photo-controls, .photo-selection { gap: var(--space-2); }
-.photo-selection { overflow-wrap: anywhere; }
-.attach { position: relative; overflow: hidden; }
-.attach:focus-within { box-shadow: var(--focus-ring); }
-.attach input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .answer-preview, .grade, .solution, .attempt-warning, .exercise-finished {
   padding: var(--space-4);
   border-radius: var(--radius-md);
@@ -1845,4 +1820,215 @@ a.card:hover {
   background: var(--color-white);
   border: 1px solid var(--color-border);
   color: var(--color-text);
+}
+
+/* The home conversation and section assistant. */
+.home-chat { clear: both; padding-top: var(--space-5); }
+.chat-sparkle { flex: none; color: var(--color-accent-violet); }
+.chat-cat { flex: none; }
+.chat-heading .chat-cat { width: var(--space-8); height: var(--space-8); }
+.chat-open {
+  height: calc(var(--control-h-lg) + var(--space-1));
+  width: fit-content;
+  padding: 0 var(--space-5) 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-accent-violet) 86%, var(--color-dark));
+  color: var(--color-white);
+  font-weight: var(--font-medium);
+  box-shadow: 0 var(--space-1) var(--space-4) color-mix(in srgb, var(--color-accent-violet) 25%, transparent);
+}
+.chat-open:hover { background: color-mix(in srgb, var(--color-accent-violet) 74%, var(--color-dark)); }
+.chat-open:focus-visible { box-shadow: var(--focus-ring); }
+.chat-open:has(+ .chat-panel[open]) { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-open .chat-cat { transition: transform var(--transition); }
+  .chat-open:is(:hover, :focus-visible) .chat-cat { transform: rotate(-9deg); }
+}
+/* Keep the launcher clear of the last line, answer fields and navigation. */
+.reader:has(> .chat-open) {
+  --chat-inset: max(var(--space-3), env(safe-area-inset-bottom));
+  --chat-space: calc(var(--chat-inset) + var(--control-h-lg) + var(--space-4));
+}
+.reader > .chat-open {
+  position: absolute;
+  bottom: var(--chat-inset);
+  right: var(--gutter);
+}
+.reader-pane:last-child { --launcher-space: var(--chat-space, 0px); }
+@media (max-width: 1023.98px) {
+  .reader-pane.theory { --launcher-space: var(--chat-space, 0px); }
+}
+.reader-pane { margin-bottom: var(--launcher-space, 0px); }
+/* Use the space behind the hidden button without changing the scroll range. */
+@media (min-width: 768px) {
+  .reader:has(> .chat-panel[open]) .reader-pane { margin-bottom: 0; }
+  .reader:has(> .chat-panel[open]) .pane-scroll {
+    padding-bottom: calc(var(--space-12) + var(--launcher-space, 0px));
+  }
+}
+.chat-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: none;
+  background: var(--color-white);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg);
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.chat-panel .chat {
+  height: 100%;
+  padding: var(--space-5);
+  padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+}
+.chat-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.chat-title { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
+.chat-grip { display: none; }
+.chat-panel .chat-heading {
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) 0;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-grey-base);
+}
+.chat-heading .icon-btn:hover { background: var(--color-grey-base); }
+.chat-welcome { min-height: 0; }
+.chat-panel .chat-welcome {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  justify-content: safe center;
+  align-items: flex-start;
+}
+.chat-examples { gap: var(--space-2); }
+.chat-panel .chat-examples { margin-top: var(--space-2); }
+.chat-examples button {
+  white-space: normal;
+  text-align: left;
+  min-height: var(--control-h-sm);
+  height: auto;
+  padding-block: var(--space-2);
+  line-height: var(--leading-tight);
+}
+.chat-examples button:disabled { cursor: default; }
+.chat-log {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  border-block: 1px solid var(--color-grey-base);
+  padding: var(--space-4) var(--space-1);
+}
+.chat-panel .chat-log {
+  flex: 1;
+  border-top: 0;
+  margin-top: calc(-1 * var(--space-4));
+}
+.home-chat .chat-log { max-height: min(28rem, 50dvh); }
+.chat-log > button { display: flex; margin-inline: auto; }
+.chat-log > * + *, .chat-pending > * + * { margin-top: var(--space-4); }
+.chat-pending { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message { min-width: 0; max-width: min(100%, 48rem); }
+.chat-message--user {
+  margin-left: auto;
+  width: fit-content;
+  max-width: min(92%, 42rem);
+  background: var(--color-info-bg);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg);
+}
+.chat-message--assistant { border-left: 2px solid var(--color-accent-violet); padding-left: var(--space-3); }
+.chat-message pre { overflow: auto; }
+.chat-input {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.chat-input:focus-within { border-color: var(--color-link); box-shadow: var(--focus-ring); }
+.chat-input textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  resize: none;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+}
+.chat-input textarea::placeholder { color: var(--color-text-secondary); }
+.chat-input button {
+  width: var(--control-h-md);
+  height: var(--control-h-md);
+  background: var(--color-primary);
+  color: var(--color-white);
+}
+.chat-input button:hover { background: var(--color-primary-hover); }
+.chat-input button:disabled { opacity: 0.4; cursor: default; }
+.chat .answer-error { margin-top: var(--space-2); }
+.chat-notice { margin-top: calc(-1 * var(--space-2)); }
+@media (max-width: 767.98px) {
+  .chat-heading [data-expand] { display: none; }
+}
+@media (max-width: 559.98px) {
+  .exercise-title { font-size: var(--text-lg); }
+}
+@media (min-width: 768px) {
+  .chat-panel {
+    --edge: var(--space-5);
+    --max-height: calc(100dvh - var(--header-h) - 2 * var(--edge));
+    --panel-width: min(27rem, 100% - 2 * var(--edge));
+    --panel-height: min(33rem, 75dvh, var(--max-height));
+    width: var(--panel-width);
+    height: var(--panel-height);
+    /* A saved position must also fit after expanding or resizing the page. */
+    inset: auto;
+    left: clamp(var(--edge), var(--chat-left, 0px), 100% - var(--panel-width) - var(--edge));
+    bottom: clamp(var(--edge), var(--chat-bottom, 0px), var(--max-height) - var(--panel-height) + var(--edge));
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-grey-base);
+  }
+  .chat-panel.expanded {
+    --panel-width: min(41rem, 75%);
+    --panel-height: min(43rem, 80dvh, var(--max-height));
+  }
+  .chat-panel .chat-heading {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .chat-panel .chat-heading.dragging { cursor: grabbing; }
+  .chat-grip {
+    display: grid;
+    place-items: center;
+    min-height: var(--control-h-sm);
+    color: var(--color-text-muted);
+    border-radius: var(--radius-xs);
+  }
+  .chat-heading:is(:hover, :focus-within) .chat-grip { color: var(--color-text-secondary); }
+}
+@media (min-width: 1024px) {
+  /* At its starting position even the larger window clears the exercise
+     when the student has collapsed the sidebar. */
+  .reader:has(.split) > .chat-panel.expanded {
+    --panel-width: min(41rem, 55% - 2 * var(--edge));
+  }
 }

@@ -15,6 +15,9 @@ def _test_settings(settings):
     }
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
     settings.OPENAI_API_KEY = ""
+    settings.ASSISTANT_MODEL = "gpt-6.1-terra"
+    settings.ASSISTANT_RATES_USD = ()
+    settings.ASSISTANT_DAILY_MESSAGES = 100
     settings.GRADER_MODEL = "gpt-6.1-terra"
     settings.GRADER_RATES_USD = ()
     settings.GRADING_DAILY_LIMIT = 60

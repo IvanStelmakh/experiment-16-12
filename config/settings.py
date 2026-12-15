@@ -160,16 +160,23 @@ MEDIA_ROOT = BASE_DIR / "media"
 OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
 ASSISTANT_MODEL = env("ASSISTANT_MODEL", default="gpt-6.1-terra")
 GRADER_MODEL = env("GRADER_MODEL", default="gpt-6.1-terra")
-# Optional USD per million tokens for a different model or a negotiated tariff.
-try:
-    GRADER_RATES_USD = tuple(Decimal(rate) for rate in env_list("GRADER_RATES_USD"))
-    if GRADER_RATES_USD and (
-        len(GRADER_RATES_USD) != 4
-        or any(not rate.is_finite() or rate < 0 for rate in GRADER_RATES_USD)
-    ):
-        raise ValueError
-except (InvalidOperation, ValueError) as error:
-    raise ImproperlyConfigured("GRADER_RATES_USD needs four non-negative prices") from error
+
+
+def model_rates(name):
+    """Optional USD per million tokens for a different model or negotiated tariff."""
+    try:
+        prices = tuple(Decimal(rate) for rate in env_list(name))
+        if prices and (
+            len(prices) != 4 or any(not rate.is_finite() or rate < 0 for rate in prices)
+        ):
+            raise ValueError
+        return prices
+    except (InvalidOperation, ValueError) as error:
+        raise ImproperlyConfigured(f"{name} needs four non-negative prices") from error
+
+
+GRADER_RATES_USD = model_rates("GRADER_RATES_USD")
+ASSISTANT_RATES_USD = model_rates("ASSISTANT_RATES_USD")
 # Assistant messages a student may send per day.
 ASSISTANT_DAILY_MESSAGES = env.int("ASSISTANT_DAILY_MESSAGES", default=100)
 # Free-form answers the AI may grade per student per day (each is a paid call).

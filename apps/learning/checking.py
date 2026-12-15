@@ -1,9 +1,6 @@
 """Parse student input and check locally graded answers."""
 
-from io import BytesIO
-
 import sympy
-from PIL import Image
 
 from apps.content.models import ProblemStep
 from apps.content.numbers import InputError, read_number, read_vector
@@ -13,25 +10,8 @@ from .models import Attempt
 Kind = ProblemStep.AnswerType
 COUNTERS = (Kind.MEAN_COUNTER, Kind.DIST_COUNTER)
 FIELD_TYPES = (Kind.NUMBERS, Kind.NUMBERS_CHOICE, *COUNTERS)
-MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_TEXT = 10000
 DECIMAL_TOLERANCE = sympy.Rational(5, 1000)
-
-
-def read_photo(upload):
-    if upload.size > MAX_PHOTO_BYTES:
-        raise InputError("Размер фото превышает 5 МБ. Уменьши файл и прикрепи его ещё раз.")
-    data = upload.read()
-    try:
-        with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as image:
-            if getattr(image, "is_animated", False):
-                raise InputError("Выбери одно статичное фото.")
-            image.load()
-            return data, Image.MIME[image.format]
-    except InputError:
-        raise
-    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
-        raise InputError("Не удалось открыть фото. Прикрепи JPEG, PNG или WebP.") from error
 
 
 def numeric(kind, text, *, reference=False):
@@ -174,16 +154,16 @@ def check_fields(attempt, post):
 
 
 def read_answer(student, step, number, post, files):
+    if files:
+        raise InputError("Загрузка файлов отключена. Введи ответ в поле.")
     attempt = Attempt(
         student=student, step=step, number=number, answer=post.get("answer", "").strip()
     )
     if "\x00" in attempt.answer or len(attempt.answer) > MAX_TEXT:
         raise InputError("Проверь текст ответа. Максимальная длина — 10 000 символов.")
     if step.answer_type == Kind.FREE_FORM:
-        if upload := files.get("photo"):
-            attempt.photo, attempt.photo_type = read_photo(upload)
-        if not (attempt.answer or attempt.photo):
-            raise InputError("Напиши решение или прикрепи фото.")
+        if not attempt.answer:
+            raise InputError("Напиши решение в поле ответа.")
         return attempt
 
     if step.numeric_fields:
