@@ -1,0 +1,34 @@
+from django.conf import settings
+from django.db import models
+
+
+class AIUsage(models.Model):
+    class Kind(models.TextChoices):
+        GRADING = "grading", "Проверка ответа"
+        SECTION = "section", "Помощник раздела"
+        GENERAL = "general", "Общий помощник"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=16, choices=Kind)
+    model = models.CharField(max_length=128)
+    request_id = models.CharField(max_length=255)
+    input_tokens = models.PositiveIntegerField()
+    cached_tokens = models.PositiveIntegerField()
+    cache_write_tokens = models.PositiveIntegerField()
+    output_tokens = models.PositiveIntegerField()
+    cost_usd = models.DecimalField(max_digits=16, decimal_places=10)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    def __str__(self):
+        return f"{self.kind} · {self.model} · {self.created_at}"
+
+
+class GradingReservation(models.Model):
+    """Short-lived budget hold while the grader runs outside a database transaction."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    cost_usd = models.DecimalField(max_digits=16, decimal_places=10)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user} · {self.created_at}"

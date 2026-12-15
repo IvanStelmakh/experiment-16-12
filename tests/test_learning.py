@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.content.models import Intro, Problem, Section
+from apps.content.models import Definition, Intro, Problem, Section
 from apps.content.rendering import render_markdown
 from apps.learning.models import IntroAcknowledgement, PageView, SectionProgress
 
@@ -21,14 +21,14 @@ def course(db):
 def test_overview_and_resume(student_client, student):
     home = student_client.get("/")
     assert home.content.count(b'<details class="definition">') == 10
-    assert "Пройдено разделов: 0 из 4" in home.content.decode()
+    assert "Пройдено разделов: 0 из 3" in home.content.decode()
     assert "Задача лонгрида" in home.content.decode()
     assert student_client.get("/materials/").url == "/materials/1/"
     assert list(PageView.objects.values_list("page", flat=True)) == ["home"]
     student_client.get("/materials/1/")
     SectionProgress.objects.update(finished_at=timezone.now())
     assert student_client.get("/materials/").url == "/materials/2/"
-    for section in Section.objects.exclude(number=1):
+    for section in Section.objects.exclude(number__in=[1, 4]):
         SectionProgress.objects.create(student=student, section=section, finished_at=timezone.now())
     assert student_client.get("/materials/").url == "/materials/1/"
 
@@ -51,7 +51,7 @@ def test_materials_intro_reuses_home_text_and_leaves_progress_alone(student_clie
     assert not IntroAcknowledgement.objects.exists()
     assert student_client.get("/materials/").url == "/materials/1/"
     home = student_client.get("/").content.decode()
-    assert text in home and "Пройдено разделов: 0 из 4" in home
+    assert text in home and "Пройдено разделов: 0 из 3" in home
 
 
 def test_materials_navigation_lists_intro_first_and_marks_current_section(student_client):
@@ -69,7 +69,13 @@ def test_glossary_has_separate_topic_lists_with_longread_excerpts(student_client
     _, numbers, vectors, spaces = html.split('<div class="definition-topic">')
     assert "Действительные числа" in numbers and "числовой прямой" in numbers
     assert "Аксиомы сложения и умножения" in numbers and "<td>8</td>" in numbers
-    assert "Векторы" in vectors and "Скалярное произведение" in vectors
+    assert "Векторы" in vectors and "Произведение вектора на скаляр" in vectors
+    assert "Скалярное произведение" not in html
+    axioms = Definition.objects.get(topic="Векторы", name="Аксиомы операций над векторами")
+    lesson = Section.objects.get(number=2).text
+    assert "скалярное произведение" in lesson
+    assert axioms.text in lesson and render_markdown(axioms.text) in vectors
+    assert all(f"<td>{number}</td>" in vectors for number in range(1, 9))
     assert "Векторные пространства" in spaces and "Алгоритм проверки" in spaces
     assert "Шаг 3." in spaces and "дальнейшую проверку можно прекратить" in spaces
     assert [group.count("<summary>") for group in (numbers, vectors, spaces)] == [2, 6, 2]
@@ -114,22 +120,30 @@ def test_progress_is_per_student_and_survives_revisits(student_client, student):
     conclusion = student_client.get("/materials/4/")
     assert 'id="practice"' not in conclusion.content.decode()
     assert "На главную" in conclusion.content.decode()
-    finished = SectionProgress.objects.get(section__number=4)
-    student_client.get("/materials/4/")
-    assert SectionProgress.objects.get(pk=finished.pk).finished_at == finished.finished_at
-    assert SectionProgress.objects.get(section__number=2).finished_at is None
+    html = conclusion.content.decode()
+    assert '<h1 class="h2">Заключение</h1>' in html
+    assert html.count('class="book-icon"') == 2
+    assert "section-status-4" not in html and "4. Заключение" not in html
+    assert PageView.objects.get(section__number=4).page == PageView.Page.THEORY
+    progress = SectionProgress.objects.get()
+    assert progress.section.number == 2 and progress.finished_at is None
+    progress.finished_at = timezone.now()
+    progress.save()
     student_client.logout()
     student_client.force_login(student)
-    assert "Пройдено разделов: 1 из 4" in student_client.get("/").content.decode()
+    assert "Пройдено разделов: 1 из 3" in student_client.get("/").content.decode()
     student_client.force_login(User.objects.create_user("student03"))
-    assert "Пройдено разделов: 0 из 4" in student_client.get("/").content.decode()
+    assert "Пройдено разделов: 0 из 3" in student_client.get("/").content.decode()
 
 
 def test_adding_exercises_reopens_only_the_changed_section(tmp_path, student_client, student):
     folder = tmp_path / "content"
     shutil.copytree(settings.CONTENT_DIR, folder)
-    student_client.get("/materials/4/")
-    progress = SectionProgress.objects.get(student=student)
+    # Older versions recorded a completion when opening the conclusion.
+    progress = SectionProgress.objects.create(
+        student=student, section=Section.objects.get(number=4), finished_at=timezone.now()
+    )
+    assert "Пройдено разделов: 0 из 3" in student_client.get("/").content.decode()
     opened_at = progress.opened_at
     assert progress.finished_at is not None
     for section in Section.objects.exclude(number=4):
@@ -175,21 +189,23 @@ def test_adding_exercises_reopens_only_the_changed_section(tmp_path, student_cli
 
 
 @pytest.mark.parametrize(
-    ("path", "headers"),
-    [
-        ("/", {}),
-        ("/materials/intro/", {}),
-        ("/materials/4/", {}),
-        ("/materials/3/exercises/1/", {}),
-        ("/materials/3/exercises/1/", {"HX-Request": "true", "HX-Target": "practice"}),
-    ],
+    "path", ["/", "/materials/intro/", "/materials/4/", "/materials/3/exercises/1/"]
 )
-def test_render_failure_leaves_no_view_or_progress(student_client, path, headers):
+def test_render_failure_leaves_no_view_or_progress(student_client, path):
     with (
         patch("apps.learning.views.render", side_effect=RuntimeError("template failed")),
         pytest.raises(RuntimeError, match="template failed"),
     ):
-        student_client.get(path, headers=headers)
+        student_client.get(path)
+    assert not PageView.objects.exists()
+    assert not SectionProgress.objects.exists()
+
+
+def test_stale_exercise_link_after_reset_reloads_without_recording_a_view(student_client):
+    response = student_client.get(
+        "/materials/3/exercises/1/", headers={"HX-Request": "true", "HX-Target": "practice"}
+    )
+    assert response.status_code == 204 and response["HX-Refresh"] == "true"
     assert not PageView.objects.exists()
     assert not SectionProgress.objects.exists()
 
@@ -202,22 +218,67 @@ def test_exercise_order_and_private_fields(student_client):
     inserted = Problem.objects.create(section=section, number=12, order=0, statement="New item")
     inserted.steps.create(number=0, answer_type="number", reference_answer="HIDDEN")
     theory = student_client.get("/materials/3/").content.decode()
-    assert "New item" in theory and "HIDDEN" not in theory
+    assert "New item" not in theory and "HIDDEN" not in theory
     assert "/materials/3/exercises/12/" in theory
+    start_url = reverse("exercise", args=[3, 12])
+    assert student_client.post(start_url, {"action": "start"}).url == start_url
     url = reverse("exercise", args=[3, 3])
     for headers in [{}, {"HX-Request": "true", "HX-Target": "practice"}]:
         html = student_client.get(url, headers=headers).content.decode()
         assert "Упражнение 4" in html
-        assert "Шаг 1 из 4" in html
+        assert "Пункт 1 из 4" in html
         assert "Остаются ли результаты" in html
         assert "PRIVATE_" not in html and "UNREACHED_PROMPT" not in html
         assert ('class="reader-bar"' in html) == (not headers)
-    assert student_client.get("/materials/1/exercises/3/").status_code == 404
+    assert student_client.get("/materials/1/exercises/4/").status_code == 404
     assert student_client.get("/materials/4/exercises/1/").status_code == 404
     assert PageView.objects.count() == 3
 
 
+def test_reading_before_practice_preserves_bookmark_and_student_scope(student_client, student):
+    url = "/materials/3/exercises/2/"
+    headers = {"HX-Request": "true", "HX-Target": "practice"}
+    html = student_client.get(url).content.decode()
+    assert 'data-pane="theory"' in html and "data-pending" in html
+    assert "Прочитай материал, прежде чем приступить к задачам." in html
+    assert f'action="{url}" data-start-practice' in html
+    assert "exercise-tiles" not in html and "answer-form" not in html
+    assert student_client.post("/materials/3/views/", {"problem": 2}).status_code == 404
+    assert student_client.post("/materials/3/exercises/99/", {"action": "start"}).status_code == 404
+    assert not SectionProgress.objects.get().practice_started
+    assert PageView.objects.get().page == PageView.Page.THEORY
+    fragment = student_client.post(url, {"action": "start"}, headers=headers).content.decode()
+    assert "Упражнение 2" in fragment and "reader-bar" not in fragment
+    view = PageView.objects.get(page=PageView.Page.EXERCISE)
+    assert view.problem.number == 2 and not view.automatic
+    assert PageView.objects.count() == 2
+    student_client.logout()
+    student_client.force_login(student)
+    assert b"exercise-tiles" in student_client.get("/materials/3/").content
+    assert b"data-pending" in student_client.get("/materials/2/").content
+    student_client.force_login(User.objects.create_user("other"))
+    assert b"data-pending" in student_client.get(url).content
+
+
+def test_failed_practice_start_keeps_theory_only(student_client):
+    student_client.get("/materials/3/")
+    with (
+        patch("apps.learning.views.render", side_effect=RuntimeError("template failed")),
+        pytest.raises(RuntimeError, match="template failed"),
+    ):
+        student_client.post(
+            "/materials/3/exercises/1/",
+            {"action": "start"},
+            headers={"HX-Request": "true", "HX-Target": "practice"},
+        )
+    assert not SectionProgress.objects.get().practice_started
+    assert PageView.objects.get().page == PageView.Page.THEORY
+
+
 def test_distinguish_automatic_and_explicit_views(student_client, student):
+    SectionProgress.objects.create(
+        student=student, section=Section.objects.get(number=3), practice_started=True
+    )
     student_client.get("/materials/3/")
     endpoint = "/materials/3/views/"
     assert student_client.post(endpoint, {"problem": 1, "automatic": 1}).status_code == 204

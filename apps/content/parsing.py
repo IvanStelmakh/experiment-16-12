@@ -117,15 +117,50 @@ def blocks(headings, end):
 
 
 def read_answer(source, start, end):
-    index = next((i for i in range(start, end) if source.lines[i].strip()), start)
+    index = next((i for i in range(start, end) if source.lines[i].strip()), end)
+    if index == end:
+        source.fail(start, "missing answer")
     label = source.lines[index].strip().removeprefix("тип: ").strip()
     if not source.lines[index].strip().startswith("тип: ") or label not in ANSWER_TYPES:
-        source.fail(index, "expected тип: число, вектор, выбор or развёрнутый")
+        source.fail(index, "expected тип: " + ", ".join(ANSWER_TYPES))
     answer_type = ANSWER_TYPES[label]
     answer = source.required(index + 1, end, "answer")
-    options = []
-    if answer_type == ProblemStep.AnswerType.CHOICE:
+    kind = ProblemStep.AnswerType
+    options, labels, properties = [], [], []
+    choice_prompt = ""
+    choice_start = index + 1
+    if answer_type in (kind.NUMBERS, kind.NUMBERS_CHOICE):
+        values = []
         for i in range(index + 1, end):
+            line = source.lines[i].strip()
+            if not line:
+                continue
+            if answer_type == kind.NUMBERS_CHOICE and line.startswith("? "):
+                choice_prompt = line[2:].strip()
+                choice_start = i + 1
+                break
+            match = re.fullmatch(r"- (.+?) \| (.+?)(?: \| (.+))?", line)
+            if not match:
+                source.fail(i, "expected - label | number")
+            if match[3] and not re.fullmatch(r"[1-9][0-9]*", match[2]):
+                source.fail(i, "expected a positive property number")
+            try:
+                read_number(match[2], reference=True)
+            except (InputError, ArithmeticError, RecursionError):
+                source.fail(i, "unreadable field answer")
+            labels.append(match[1])
+            values.append(match[2])
+            if match[3]:
+                properties.append(match[3])
+        if len(values) < 2:
+            source.fail(index, "expected at least two numeric fields")
+        if properties and (len(properties) != len(labels) or answer_type != kind.NUMBERS):
+            source.fail(index, "property names require тип: числа and a name for each field")
+        if answer_type == kind.NUMBERS_CHOICE and not choice_prompt:
+            source.fail(index, "expected ? question after numeric fields")
+        answer = "(" + "; ".join(values) + ")"
+    if answer_type in (kind.CHOICE, kind.NUMBERS_CHOICE):
+        for i in range(choice_start, end):
             line = source.lines[i].strip()
             if not line:
                 continue
@@ -135,27 +170,42 @@ def read_answer(source, start, end):
             options.append({"text": match[2], "correct": match[1].lower() == "x"})
         if not any(option["correct"] for option in options):
             source.fail(index, "expected at least one correct option")
-        answer = ""
+        if answer_type == kind.CHOICE:
+            answer = ""
+        elif len(options) < 2 or sum(o["correct"] for o in options) != 1:
+            source.fail(index, "expected at least two choices and one correct option")
     if answer_type in {ProblemStep.AnswerType.NUMBER, ProblemStep.AnswerType.VECTOR}:
         try:
             reader = read_number if answer_type == ProblemStep.AnswerType.NUMBER else read_vector
             reader(answer, reference=True)
         except (InputError, ArithmeticError, RecursionError):
             source.warn(index + 1, f"unreadable {label} answer")
-    return {"answer_type": answer_type, "reference_answer": answer, "choice_options": options}
+    return {
+        "answer_type": answer_type,
+        "reference_answer": answer,
+        "choice_options": options,
+        "choice_prompt": choice_prompt,
+        "number_labels": labels,
+        "property_names": properties,
+    }
 
 
 def read_step(source, start, end, level, number, title):
     headings = source.headings(start, end, level)
-    if [name for _, name in headings] not in (["Ответ"], ["Ответ", "Решение"]):
-        source.fail(start, "expected Ответ followed by optional Решение")
+    names = [name for _, name in headings]
+    optional = ["Критерий", "Решение", "Вывод"]
+    if names != ["Ответ", *(name for name in optional if name in names)]:
+        source.fail(start, "expected Ответ followed by optional Критерий, Решение, Вывод")
+    parts = {name: (i + 1, stop) for (i, name), stop in blocks(headings, end)}
     answer_index = headings[0][0]
     prompt = source.required(start, answer_index, "step prompt") if number else ""
-    if len(headings) == 2:
-        solution_index = headings[1][0]
-        solution = source.text(solution_index + 1, end)
-    else:
-        solution_index, solution = end, ""
+    answer = read_answer(source, *parts["Ответ"])
+    criteria = ""
+    if "Критерий" in parts:
+        if answer["answer_type"] != ProblemStep.AnswerType.FREE_FORM:
+            source.fail(parts["Критерий"][0] - 1, "Критерий requires тип: развёрнутый")
+        criteria = source.required(*parts["Критерий"], "grading criteria")
+    solution = source.text(*parts["Решение"]) if "Решение" in parts else ""
     if not solution:
         source.warn(answer_index, "missing solution")
     return {
@@ -163,15 +213,17 @@ def read_step(source, start, end, level, number, title):
         "title": title,
         "prompt": prompt,
         "solution": solution,
-        **read_answer(source, answer_index + 1, solution_index),
+        "grading_criteria": criteria,
+        "conclusion": source.required(*parts["Вывод"], "conclusion") if "Вывод" in parts else "",
+        **answer,
     }
 
 
 def read_problem(source, start, end, section, order):
     index, heading = start
-    match = re.fullmatch(r"Задача ([1-9][0-9]{0,8})", heading)
+    match = re.fullmatch(r"(?:Упражнение|Задача) ([1-9][0-9]{0,8})(?:\. .+)?", heading)
     if not match:
-        source.fail(index, "expected ## Задача N")
+        source.fail(index, "expected ## Упражнение N or ## Задача N")
     number = int(match[1])
     headings = source.headings(index + 1, end, 3)
     if not headings or headings[0][1] != "Условие":
@@ -190,10 +242,10 @@ def read_problem(source, start, end, section, order):
     else:
         steps = []
         for step_number, ((step_index, name), step_end) in enumerate(blocks(answer_blocks, end), 1):
-            prefix = f"Шаг {step_number}. "
-            if not name.startswith(prefix):
-                source.fail(step_index, f"expected ### {prefix}Title")
-            title = source.title(step_index, name[len(prefix) :])
+            heading = re.fullmatch(rf"(?:Пункт|Шаг) {step_number}\. (.+)", name)
+            if not heading:
+                source.fail(step_index, f"expected ### Пункт {step_number}. Title")
+            title = source.title(step_index, heading[1])
             steps.append(read_step(source, step_index + 1, step_end, 4, step_number, title))
     return {"number": number, "statement": statement, "solution": solution, "order": order}, steps
 

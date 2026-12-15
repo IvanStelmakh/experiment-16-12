@@ -1,0 +1,3 @@
+<span id="section-status-{{ item.number }}" {% if update %}hx-swap-oob="true"{% endif %}
+      class="section-status {% if item.finished %}finished{% elif item.opened %}opened{% endif %}" role="img"
+      aria-label="{% if item.finished %}Пройден{% elif item.opened %}Открыт{% else %}Не начат{% endif %}"></span>

@@ -18,6 +18,18 @@ def test_styleguide_for_staff(admin_client_staff):
     assert "Стайлгайд" in html
     assert "data-math" in html
     assert "callout--key" in html
+    assert "Попытка 3 из 3" in html
+    assert "Решение понятно" in html
+    assert "Прочитай материал, прежде чем приступить к задачам." in html
+    assert "Перейти к упражнениям" in html
+    assert "Заключение" in html and "4. Заключение" not in html
+    assert "Прикрепить фото" in html
+    assert "Скопировать знак ⊕" in html
+    assert "Самостоятельно —" not in html
+    assert html.count("data-number") == 14
+    assert "Пункт 1 из 10" in html and "property-table" in html
+    assert "numbers_choice" in html and "dist_counter" in html
+    assert "step-conclusion" in html
     assert admin_client_staff.get(reverse("styleguide:dialog")).status_code == 200
 
 

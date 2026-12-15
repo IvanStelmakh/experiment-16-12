@@ -88,13 +88,22 @@ $$
 
 *Нулевым вектором* в $\mathbb{R}^n$ называется $\mathbf{0} = \left[ \begin{matrix} 0 \\ 0 \\ \vdots \\ 0 \end{matrix} \right]\!.$
 
-## Скалярное произведение
+## Аксиомы операций над векторами
 
-Рассмотрим $n$-мерные векторы $\mathbf{x} = \left[ \begin{matrix} x_1\\ x_2\\ \vdots\\ x_n \end{matrix}\right]$ и $\mathbf{y} = \left[ \begin{matrix} y_1\\ y_2\\ \vdots\\ y_n \end{matrix}\right]$. *Скалярным произведением* векторов $\mathbf{x}$ и $\mathbf{y}$ называется скаляр
+Сформулируем те же восемь свойств, но теперь вместо действительных чисел $x$, $y$ и $z$ будем рассматривать векторы $\mathbf{u}, \mathbf{v}, \mathbf{w} \in \mathbb{R}^n$, а $\alpha$ и $\beta$ по-прежнему будут действительными числами.
 
-$$
-        \mathbf{x} \cdot \mathbf{y} = \langle \mathbf{x};\,\mathbf{y}\rangle = x_1y_1 + x_2y_2 + ... + x_ny_n = \sum\limits_{i = 1}^nx_iy_i.
-        $$
+| № | Свойство | Формулировка |
+| --- | --- | --- |
+|  | **Свойства сложения** |  |
+| 1 | Коммутативность | $\mathbf{u}+\mathbf{v}=\mathbf{v}+\mathbf{u}$ |
+| 2 | Ассоциативность | $(\mathbf{u}+\mathbf{v})+\mathbf{w} =\mathbf{u}+(\mathbf{v}+\mathbf{w})$ |
+| 3 | Существование нейтрального элемента | $\mathbf{u}+\mathbf{0}=\mathbf{u}$ |
+| 4 | Существование противоположного элемента | $\mathbf{u}+(-\mathbf{u})=\mathbf{0}$ |
+|  | **Свойства умножения на скаляр** |  |
+| 5 | Ассоциативность | $\alpha(\beta\mathbf{u})=(\alpha\beta)\mathbf{u}$ |
+| 6 | Умножение на единицу | $1\cdot\mathbf{u}=\mathbf{u}$ |
+| 7 | Дистрибутивность I | $\alpha(\mathbf{u}+\mathbf{v}) =\alpha\mathbf{u}+\alpha\mathbf{v}$ |
+| 8 | Дистрибутивность II | $(\alpha+\beta)\mathbf{u} =\alpha\mathbf{u}+\beta\mathbf{u}$ |
 
 # Векторные пространства
 

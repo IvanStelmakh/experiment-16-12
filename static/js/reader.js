@@ -45,7 +45,10 @@
   const wide = matchMedia("(min-width: 1024px)");
   const theory = reader.querySelector(".theory .pane-scroll");
   const current = () => practice.querySelector("[data-problem]").dataset;
+  const pending = () => practice.querySelector("[data-pending]") !== null;
   const tabs = reader.querySelectorAll("[data-show]");
+  const start = reader.querySelector("[data-start-practice]");
+  const resume = reader.querySelector('.reader-end [data-show="practice"]');
 
   function track(pane, automatic) {
     const body = new URLSearchParams({automatic: automatic ? "1" : "0"});
@@ -59,17 +62,20 @@
   function updateTabs(pane) {
     reader.dataset.pane = pane;
     for (const link of tabs) {
-      if (link.dataset.show === "practice") link.href = current().url;
+      if (link.dataset.show === "practice" && !pending()) link.href = current().url;
       if (link.dataset.show === pane) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
+    if (pending()) return;
     const active = practice.querySelector('[aria-current="page"]');
     const strip = active.parentElement;
     strip.scrollLeft = active.offsetLeft - strip.clientWidth / 2 + active.offsetWidth / 2;
   }
 
   function recordCompanion() {
-    if (wide.matches) track(reader.dataset.pane === "practice" ? "theory" : "practice", true);
+    if (wide.matches && !pending()) {
+      track(reader.dataset.pane === "practice" ? "theory" : "practice", true);
+    }
   }
 
   // All exercise links share #practice via hx-sync. A newer tab or history
@@ -81,9 +87,12 @@
   // Keep the theory DOM in place on exercise changes. Store only navigation
   // state in history so course HTML never has to be cached in local storage.
   function remember() {
+    const pane = practice.querySelector(".pane-scroll");
+    // Temporary space used to keep a verdict visible is absent on a fresh page.
+    const reserved = parseFloat(pane.querySelector(".exercise-body")?.style.paddingTop) || 0;
     history.replaceState({
       pane: reader.dataset.pane, problem: current().problem,
-      theory: theory.scrollTop, practice: practice.querySelector(".pane-scroll").scrollTop,
+      theory: theory.scrollTop, practice: Math.max(0, pane.scrollTop - reserved),
     }, "");
   }
 
@@ -103,18 +112,31 @@
     recordCompanion();
   });
 
+  start?.addEventListener("htmx:afterRequest", event => {
+    if (event.detail.failed) start.querySelector("[role=alert]").hidden = false;
+  });
+
   for (const link of tabs) {
     link.addEventListener("click", event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       const pane = link.dataset.show;
-      if (pane === reader.dataset.pane) return;
       cancelExerciseRequest();
-      remember();
-      updateTabs(pane);
-      history.pushState({}, "", link.href);
-      remember();
-      track(pane, false);
+      if (pending()) {
+        // The narrow-screen exercise tab only shows the reading hint until
+        // the student uses the button. It is not an exercise view.
+        if (pane !== reader.dataset.pane && pane === "theory") track("theory", false);
+        updateTabs(pane);
+        return;
+      }
+      if (pane !== reader.dataset.pane) {
+        remember();
+        updateTabs(pane);
+        history.pushState({}, "", link.href);
+        remember();
+        track(pane, false);
+      }
+      if (link === resume) practice.querySelector(".pane-scroll").focus({preventScroll: true});
     });
   }
 
@@ -128,7 +150,15 @@
     remember();
   });
   practice.addEventListener("htmx:afterSwap", event => {
+    if (event.detail.target.matches(".step-list")) {
+      updateTabs(reader.dataset.pane);
+      return;
+    }
     if (event.detail.target !== practice) return;
+    if (start) {
+      start.hidden = true;
+      resume.hidden = false;
+    }
     updateTabs("practice");
     if (location.pathname !== current().url) history.pushState({}, "", current().url);
     remember();

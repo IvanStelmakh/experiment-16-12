@@ -1,7 +1,9 @@
 import shutil
+from importlib import import_module
 from io import StringIO
 
 import pytest
+from django.apps import apps
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.core.management import call_command
@@ -12,6 +14,45 @@ from apps.content.models import Definition, Intro, Problem, ProblemStep, Section
 from apps.content.numbers import InputError, read_number, read_vector
 from apps.content.parsing import ContentError, Source, read_answer, read_definitions
 from apps.content.rendering import render_markdown, render_user_markdown
+from apps.learning.models import Attempt, SectionProgress, SolutionView
+
+
+def test_splitting_section_one_preserves_attempts_and_reveals(student):
+    section = Section.objects.create(number=1, title="Действительные числа", order=1)
+    mean = section.problems.create(number=1, order=1, statement="Найди среднее арифметическое.")
+    old = section.problems.create(number=2, order=2, statement="Свойства операций")
+    legacy = [
+        ("Новое сложение", "choice"),
+        ("Новый ноль", "number"),
+        ("Противоположный элемент", "choice"),
+        ("Дистрибутивность", "free_form"),
+    ]
+    for number, (title, kind) in enumerate(legacy, 5):
+        step = old.steps.create(number=number, title=title, answer_type=kind)
+        Attempt.objects.create(student=student, step=step, number=1, verdict="correct")
+    ids = list(old.steps.values_list("pk", flat=True))
+    solution = SolutionView.objects.create(student=student, step_id=ids[1])
+    progress = SectionProgress.objects.create(
+        student=student, section=section, practice_started=True
+    )
+    migration = import_module("apps.content.migrations.0004_section_one_exercises")
+    migration.split_exercise(apps, None)
+    renumber = import_module("apps.content.migrations.0005_align_section_one_numbers")
+    renumber.align_numbers(apps, None)
+    call_command("import_content", settings.CONTENT_DIR)
+    assert section.problems.get(number=1).pk == old.pk
+    assert section.problems.get(number=3).pk == mean.pk
+    current = list(section.problems.get(number=2).steps.values_list("pk", flat=True))
+    assert current[1:3] == ids[1:3]
+    assert current[0] != ids[0] and current[3] != ids[3]
+    assert set(Attempt.objects.values_list("step_id", flat=True)) == set(ids)
+    assert Attempt.objects.filter(step__retired_at__isnull=False).count() == 2
+    solution.refresh_from_db()
+    assert solution.step.number == 2 and solution.step.problem.number == 2
+    progress.refresh_from_db()
+    assert progress.practice_started
+    call_command("import_content", settings.CONTENT_DIR)
+    assert list(section.problems.get(number=2).steps.values_list("pk", flat=True)) == current
 
 
 @pytest.mark.django_db
@@ -26,10 +67,40 @@ def test_import_real_content_and_insert_problem(tmp_path):
         ["Действительные числа"] * 2 + ["Векторы"] * 6 + ["Векторные пространства"] * 2
     )
     assert list(Section.objects.values_list("problems__number", flat=True)).count(None) == 1
-    assert Problem.objects.count() == 8
-    original = Problem.objects.get(section__number=1, number=1)
+    assert Problem.objects.count() == 10
+    properties, shifted, mean = Problem.objects.filter(section__number=1)
+    assert [properties.number, shifted.number, mean.number] == [1, 2, 3]
+    assert [properties.order, shifted.order, mean.order] == [1, 2, 3]
+    assert [problem.steps.count() for problem in (properties, shifted, mean)] == [4, 4, 6]
+    matching = properties.steps.get(number=3)
+    assert matching.reference_answer == "(7; 8; 5; 6)"
+    assert matching.property_names == [
+        "Дистрибутивность I",
+        "Дистрибутивность II",
+        "Ассоциативность умножения",
+        "Умножение на единицу",
+    ]
+    first = shifted.steps.first()
+    assert first.answer_type == "numbers_choice" and first.reference_answer == "(11; 11)"
+    assert "Достаточно" in first.choice_prompt and first.choice_options[1]["correct"]
+    assert shifted.steps.last().answer_type == "dist_counter"
+    original = mean
     original_steps = list(original.steps.values_list("pk", flat=True))
-    assert len(original_steps) == 4
+    assert len(original_steps) == 6
+    warmup, proof, counter, zero, numbers, opposite = original.steps.all()
+    assert warmup.answer_type == "numbers"
+    assert warmup.number_labels == [r"$6 \oplus 10$", r"$(-3) \oplus 4$"]
+    assert warmup.reference_answer == "(8; 1/2)"
+    assert [step.answer_type for step in (proof, zero, opposite)] == ["free_form"] * 3
+    assert r"$x \oplus y$ и $y \oplus x$" in proof.prompt
+    assert r"x \oplus y = y \oplus x" in proof.reference_answer
+    assert "обязательны и общее равенство" in proof.grading_criteria
+    assert "Ставь partial" in proof.grading_criteria
+    assert "[+]" in proof.prompt and "[+]" in proof.grading_criteria
+    assert counter.answer_type == "mean_counter"
+    assert numbers.number_labels == ["$e_5$", "$e_7$"]
+    assert numbers.reference_answer == "(5; 7)"
+    assert "одним и тем же" in numbers.conclusion
 
     path = folder / "problems/1.md"
     added = """## Задача 12
@@ -51,15 +122,50 @@ $(2+4)/2=3$.
 """
     path.write_text(added + "\n---\n\n" + path.read_text())
     call_command("import_content", folder)
-    assert list(original.section.problems.values_list("number", flat=True)) == [12, 1]
+    assert list(original.section.problems.values_list("number", flat=True)) == [12, 1, 2, 3]
     assert list(original.steps.values_list("pk", flat=True)) == original_steps
     assert ProblemStep.objects.get(problem__section__number=1, problem__number=12).number == 0
 
     path.write_text(path.read_text().replace("тип: число", "тип: пропуск"))
     with pytest.raises(CommandError, match=r"problems/1.md:\d+: expected тип"):
         call_command("import_content", folder)
-    assert Problem.objects.count() == 9
-    assert Problem.objects.get(section__number=1, number=1).pk == original.pk
+    assert Problem.objects.count() == 11
+    assert Problem.objects.get(section__number=1, number=3).pk == original.pk
+
+
+@pytest.mark.parametrize(
+    "values, error",
+    [
+        ("- x | 1", "at least two"),
+        ("- x | 1\n- y | nope", "unreadable field"),
+        ("- x | 1\n- y", "expected - label"),
+        ("- x | 1 | One\n- y | 2", "property names"),
+        ("- x | 1/2 | One\n- y | 2 | Two", "positive property number"),
+    ],
+)
+def test_invalid_numeric_fields_fail_import(tmp_path, values, error):
+    source = Source(tmp_path / "problems.md", ["тип: числа", *values.splitlines()], [])
+    with pytest.raises(ContentError, match=error):
+        read_answer(source, 0, len(source.lines))
+
+
+@pytest.mark.parametrize(
+    "suffix, error",
+    [
+        ("", "expected \\? question"),
+        ("? Question\n- [ ] Да\n- [ ] Нет", "at least one correct"),
+        ("? Question\n- [x] Да\n- [x] Нет", "one correct option"),
+        ("? Question\n- [x] Да", "at least two choices"),
+    ],
+)
+def test_invalid_mixed_answers_fail_import(tmp_path, suffix, error):
+    source = Source(
+        tmp_path / "problems.md",
+        ["тип: числа и выбор", "- x | 11", "- y | 11", *suffix.splitlines()],
+        [],
+    )
+    with pytest.raises(ContentError, match=error):
+        read_answer(source, 0, len(source.lines))
 
 
 def test_definition_topics_keep_file_order_and_stop_at_the_next_topic(tmp_path):

@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% load content static %}
 {% block title %}{% if intro %}Введение{% else %}{{ section.title|plain_title|default:"Материалы" }}{% endif %}{% endblock %}
-{% block extra_scripts %}<script defer src="{% static 'js/reader.js' %}"></script>{% endblock %}
+{% block extra_scripts %}
+  <script defer src="{% static 'js/reader.js' %}"></script>
+  <script defer src="{% static 'js/answers.js' %}"></script>
+{% endblock %}
 {% block main %}
 {% if section or intro %}
 <main class="reader reader-layout" data-pane="{% if exercise_open %}practice{% else %}theory{% endif %}"
@@ -10,7 +13,7 @@
   {% if problem %}
     <nav class="reader-tabs" aria-label="Материалы раздела">
       <a href="{% url 'section' section.number %}" data-show="theory">Теория</a>
-      <a href="{% url 'exercise' section.number problem.number %}" data-show="practice">Упражнения</a>
+      <a href="{% if practice_ready %}{% url 'exercise' section.number problem.number %}{% else %}#practice{% endif %}" data-show="practice">Упражнения</a>
     </nav>
   {% endif %}
   <div class="reader-panes{% if problem %} split{% endif %}">
@@ -24,7 +27,18 @@
         {% endif %}
         <div class="reader-end">
           {% if problem %}
-            <a class="btn btn--primary" data-show="practice" href="{% url 'exercise' section.number problem.number %}">К упражнениям →</a>
+            {% url 'exercise' section.number problem.number as exercise_url %}
+            {% if not practice_ready %}
+              <form method="post" action="{{ exercise_url }}" data-start-practice
+                    hx-post="{{ exercise_url }}" hx-target="#practice" hx-sync="#practice:replace"
+                    hx-disabled-elt="find button">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="start">
+                <button class="btn btn--primary" type="submit">Перейти к упражнениям</button>
+                <p class="text-sm answer-error" role="alert" hidden>Не удалось открыть упражнения. Попробуй ещё раз.</p>
+              </form>
+            {% endif %}
+            <a class="btn btn--primary" data-show="practice" href="{{ exercise_url }}"{% if not practice_ready %} hidden{% endif %}>Перейти к упражнениям</a>
           {% else %}
             {% include "learning/partials/next.html" %}
           {% endif %}
@@ -32,8 +46,17 @@
       </div>
     </section>
     {% if problem %}
-      <section id="practice" class="reader-pane" aria-label="Упражнения" hx-target="#practice" hx-sync="#practice:replace">
-        {% include "learning/partials/practice.html" %}
+      <section id="practice" data-student="{{ user.pk }}" class="reader-pane" aria-label="Упражнения" hx-target="#practice" hx-sync="#practice:replace">
+        {% if practice_ready %}
+          {% include "learning/partials/practice.html" %}
+        {% else %}
+          <div class="practice-header" data-pending data-problem="{{ problem.number }}" data-url="{{ exercise_url }}">
+            <h2 class="pane-heading h3">Упражнения</h2>
+          </div>
+          <div class="pane-scroll" tabindex="0">
+            {% include "learning/partials/practice_hint.html" %}
+          </div>
+        {% endif %}
       </section>
     {% endif %}
   </div>

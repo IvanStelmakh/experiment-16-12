@@ -14,6 +14,11 @@ def _test_settings(settings):
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
     }
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    settings.OPENAI_API_KEY = ""
+    settings.GRADER_MODEL = "gpt-6.1-terra"
+    settings.GRADER_RATES_USD = ()
+    settings.GRADING_DAILY_LIMIT = 60
+    settings.AI_MONTHLY_BUDGET_USD = 50
     cache.clear()
     yield
     cache.clear()

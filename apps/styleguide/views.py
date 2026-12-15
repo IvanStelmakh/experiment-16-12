@@ -2,6 +2,8 @@ from django.contrib.auth.mixins import UserPassesTestMixin
 from django.http import Http404
 from django.views.generic import TemplateView
 
+from apps.content.models import ProblemStep
+
 
 class StaffOnlyMixin(UserPassesTestMixin):
     """Internal pages: staff only (404 for everyone else)."""
@@ -61,6 +63,120 @@ COLOR_GROUPS = [
 SPACES = ["1", "2", "3", "4", "5", "6", "8", "10", "12", "16"]
 RADII = ["xs", "sm", "md", "lg", "pill"]
 
+ANSWER_EXAMPLES = [
+    {
+        "pk": 1,
+        "number": 1,
+        "title": "Свойства сложения",
+        "prompt": "Выбери свойства сложения действительных чисел.",
+        "answer_type": "choice",
+        "multiple": True,
+        "accepting": True,
+        "turn": 1,
+        "options": ["Коммутативность", "Ассоциативность", "Идемпотентность"],
+    },
+    {
+        "pk": 2,
+        "number": 2,
+        "title": "Сумма векторов",
+        "answer_type": "vector",
+        "prompt": "Найди $(2; 3) + (1; 0)$.",
+        "accepting": True,
+        "turn": 2,
+        "last": {"verdict": "wrong", "get_verdict_display": "Неверно", "answer": "(3; 0)"},
+    },
+    {
+        "pk": 3,
+        "number": 3,
+        "title": "Коммутативность операции",
+        "answer_type": "free_form",
+        "prompt": r"Докажи $x \oplus y = y \oplus x$.",
+        "show_oplus": True,
+        "accepting": True,
+        "turn": 3,
+        "last": {
+            "verdict": "partial",
+            "get_verdict_display": "Частично верно",
+            "feedback": "Уточни, какое свойство сложения ты используешь.",
+        },
+    },
+    {
+        "pk": 4,
+        "number": 4,
+        "title": "Нейтральный элемент",
+        "reference_answer": "$0$",
+        "solution": "Для любого действительного числа $x$ выполняется $x+0=x$.",
+        "reveal": {"confirmed_at": None},
+    },
+    {
+        "pk": 5,
+        "number": 5,
+        "title": "Сумма чисел",
+        "prompt": "Найди $2+1$.",
+        "last": {"number": 1, "verdict": "correct", "get_verdict_display": "Верно", "answer": "3"},
+        "done": True,
+        "conclusion": "Порядок слагаемых не влияет на сумму.",
+    },
+    {
+        "pk": 6,
+        "number": 6,
+        "title": "Контрпример",
+        "prompt": "Выбери три числа и проверь ассоциативность операции.",
+        "answer_type": "mean_counter",
+        "numeric_fields": ProblemStep(answer_type="mean_counter").numeric_fields,
+        "accepting": True,
+        "turn": 1,
+    },
+    {
+        "pk": 7,
+        "number": 7,
+        "title": "Несколько чисел",
+        "prompt": "Найди значения двух выражений.",
+        "answer_type": "numbers",
+        "numeric_fields": ProblemStep(
+            answer_type="numbers", number_labels=["$2+3$", "$4+5$"]
+        ).numeric_fields,
+        "accepting": True,
+        "turn": 1,
+    },
+    {
+        "pk": 8,
+        "number": 8,
+        "title": "Свойства умножения",
+        "prompt": "Укажи номера свойств из таблицы 1.",
+        "last": {"number": 1, "verdict": "correct", "get_verdict_display": "Верно"},
+        "property_rows": [
+            ("$3(x+y)=3x+3y$", "7", "Дистрибутивность I"),
+            (r"$1\cdot x=x$", "6", "Умножение на единицу"),
+        ],
+        "done": True,
+    },
+    {
+        "pk": 9,
+        "number": 9,
+        "title": "Ассоциативность",
+        "prompt": "Вычисли значения двух выражений.",
+        "answer_type": "numbers_choice",
+        "numeric_fields": ProblemStep(
+            answer_type="numbers_choice", number_labels=["$(2+3)+4$", "$2+(3+4)$"]
+        ).numeric_fields,
+        "choice_prompt": "Достаточно ли одного примера для доказательства?",
+        "options": ["Да", "Нет"],
+        "accepting": True,
+        "turn": 1,
+    },
+    {
+        "pk": 10,
+        "number": 10,
+        "title": "Дистрибутивность",
+        "prompt": r"Подбери контрпример для операции $x\oplus y=x+y+1$.",
+        "answer_type": "dist_counter",
+        "numeric_fields": ProblemStep(answer_type="dist_counter").numeric_fields,
+        "accepting": True,
+        "turn": 1,
+    },
+]
+
 
 class StyleGuideView(StaffOnlyMixin, TemplateView):
     template_name = "styleguide/index.html"
@@ -68,6 +184,8 @@ class StyleGuideView(StaffOnlyMixin, TemplateView):
         "color_groups": COLOR_GROUPS,
         "spaces": SPACES,
         "radii": RADII,
+        "answer_examples": ANSWER_EXAMPLES,
+        "sample_problem": {"pk": 0, "status": "assisted"},
         "intro": {
             "title": "Векторные пространства",
             "text": (
@@ -79,7 +197,7 @@ class StyleGuideView(StaffOnlyMixin, TemplateView):
             {"number": 1, "title": "Действительные числа", "finished": True},
             {"number": 2, "title": "$n$-мерные векторы", "opened": True},
             {"number": 3, "title": "Векторные пространства"},
-            {"number": 4, "title": "Заключение"},
+            {"number": 4, "title": "Заключение", "reading_only": True},
         ],
         "definitions": [
             {

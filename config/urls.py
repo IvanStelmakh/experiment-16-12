@@ -16,6 +16,18 @@ urlpatterns = [
         name="exercise",
     ),
     path("materials/<int:section_number>/views/", learning.visible_pane, name="visible_pane"),
+    path("practice/preview/", learning.preview, name="answer_preview"),
+    path("practice/photos/<int:attempt_id>/", learning.answer_photo, name="answer_photo"),
+    path(
+        "practice/<int:problem_id>/<int:step_id>/attempt/<int:turn>/",
+        learning.answer,
+        name="submit_answer",
+    ),
+    path(
+        "practice/<int:problem_id>/<int:step_id>/confirm/",
+        learning.answer,
+        name="confirm_solution",
+    ),
     path("healthz/", core_views.healthz, name="healthz"),
     path("", include("apps.accounts.urls")),
     path("styleguide/", include("apps.styleguide.urls")),

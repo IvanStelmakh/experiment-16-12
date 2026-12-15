@@ -9,7 +9,7 @@ Education Format Experiment (prototype): about 30 students study the longread «
 
 ## Current state
 
-Steps 1–3 are complete. Students can read the course and see exercise statements and first-step prompts. **Step 4 is next** and adds answers, checking, attempts and exercise completion. The section assistant is planned for Step 5. The full-width «Спроси ИИ» preview on the home page stays disabled until Step 6.
+Steps 1–3 are complete. **Step 4 is ready for review.** Students can submit answers, receive feedback and complete exercises. The section assistant is planned for Step 5. The full-width «Спроси ИИ» preview on the home page stays disabled until Step 6.
 
 The GitHub repository is [IvanStelmakh/experiment-16-12](https://github.com/IvanStelmakh/experiment-16-12). The default branch is `main`.
 
@@ -50,7 +50,9 @@ Before committing: `uv run ruff check . && uv run ruff format --check . && uv ru
 
 - `content/` is the source of truth; the database is filled from it by `import_content` only. Content is not edited in the Django admin.
 - Edit the shared introduction in `content/intro.md` and the grouped glossary in `content/definitions.md` (`# Topic`, then `## Entry`).
-- Add exercises for the first two sections in `content/problems/1.md` and `content/problems/2.md`. Keep existing problem and step numbers stable. File order controls display order. Importing a new exercise reopens its section for students who had finished it.
+- Add exercises for the first two sections in `content/problems/1.md` and `content/problems/2.md`. Keep existing problem and step numbers stable. To prepend a warm-up, shift the step numbers and leave every other step field unchanged so the importer can preserve attempts. File order controls display order. Importing a new exercise reopens its section for students who had finished it.
+- Section 1 uses the same numbers in the file, the UI and the URLs. Use `## Упражнение N. Title` and `### Пункт N. Title` in new exercise files. The importer also reads earlier `## Задача N` and `### Шаг` headings.
+- Section 1 shows how to combine AI-graded explanations and locally checked numeric fields. Keep `Критерий` private and show `Вывод` only after a step is complete. Changing the answer type retires the old step and keeps its attempts linked to the original prompt.
 - Don't change content to make code work. If a file doesn't parse or the import reports a problem, report it to the user, quoting the file and line.
 - Section texts are the longread word for word; never reword, shorten or "fix" them. Problem statements and solutions come from the longread's worked examples; point out mistakes, don't silently correct them.
 - Math is LaTeX inside markdown, rendered with KaTeX in the browser. Keep `$…$` / `$$…$$` intact through markdown rendering and sanitising.
@@ -60,9 +62,12 @@ Before committing: `uv run ruff check . && uv run ruff format --check . && uv ru
 
 - `apps/learning/` owns the student views and progress records. The page templates live in `templates/core/` and share components in `templates/learning/partials/`.
 - Keep «Понятно» independent of section progress. It saves the student's home acknowledgement. «Введение» always remains available in the materials menu.
+- Only sections with exercises count toward progress. Use the same neutral book icon for «Введение» and «Заключение». Until a student selects «Перейти к упражнениям» at the end of the theory, show the reading hint and preserve bookmarked exercise numbers. Save the choice in `SectionProgress.practice_started` per student and section.
 - Preserve the theory pane when HTMX replaces the contents of `#practice`. In `static/js/reader.js`, keep both scroll positions across tab changes and prevent a pending exercise request from overriding newer navigation.
 - Record only successful student views. Distinguish automatic views of the second pane from deliberate navigation. Keep progress updates and reader rendering in the same transaction.
 - Check both full pages and HTMX fragments for answer confidentiality. Keep future prompts, correct choices and reference solutions on the server until the student is entitled to see them under the rules in SPEC.md.
+- `apps/learning/answers.py` enforces three graded attempts per student and step. After three unsuccessful attempts, reveal the solution inline and wait for «Решение понятно» before advancing. Keep the reveal and confirmation times separate. A correct answer on any turn counts as independent work.
+- Use `apps/learning/progress.py` for step state. Answer submissions update only the visible steps and progress indicators. Preserve drafts by student and step, excluding photos. Discard a delayed response if its form has left the page.
 
 ## Language rules
 
@@ -82,6 +87,7 @@ Before committing: `uv run ruff check . && uv run ruff format --check . && uv ru
 - The OpenAI Responses API through the official OpenAI Python SDK. The API key (`OPENAI_API_KEY`), model names and limits come from environment variables.
 - `.env` holds local secrets and is never committed; every variable is listed in `.env.example` and the README.
 - Tests never call the real API: mock the client.
+- Free-form grading uses `apps/ai/grading.py`. Check daily usage and reserve monthly budget in `apps/ai/usage.py` before calling the API. A billable unreadable response uses budget but costs the student no attempt. The model and token rates must agree.
 - The section assistant gives hints, not answers, on unsolved exercises. The general assistant never sees the exercises' answers or solutions.
 - Store every conversation and grading call, with tokens and cost: the experiment's analysis depends on it.
 

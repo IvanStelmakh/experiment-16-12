@@ -1,8 +1,8 @@
 # Education Format Experiment — Specification
 
-Updated 15 December 2026 · Step 3 complete
+Updated 15 December 2026 · Step 4 ready for review
 
-Students can read the longread, browse exercises and see the first prompt of each stepped problem. Step 4 adds answering and grading. Steps 5 and 6 activate the section and general assistants respectively.
+Students can read the longread, solve exercises step by step and review solutions. Steps 5 and 6 activate the section and general assistants respectively.
 
 ## Overview
 
@@ -13,12 +13,12 @@ The topic is «Векторные пространства»: one longread (`cou
 The student journey:
 
 1. **Main screen («Главная»).** Students read **Контекст** and **Задача лонгрида**, check their progress, review definitions by topic and resume the course with «К материалам». The full-width **general AI assistant** sits between the introduction and the glossary.
-2. **Materials screen («Материалы»).** Students can revisit «Введение» or choose any numbered section. On desktop they practise alongside the theory. On smaller screens they switch tabs without losing their place. The **section assistant** will offer hints on the current material.
+2. **Materials screen («Материалы»).** Students can choose «Введение», any lesson or «Заключение». Each lesson starts with theory. After students open the exercises, they practise alongside the theory on desktop or switch tabs without losing their place on smaller screens. The **section assistant** will offer hints on the current material.
 
 Guiding principles:
 
 1. **Simple.** Two screens, no exam, no skills, no levels, no teacher view. Analysis happens on exported data.
-2. **Practice only.** Exercises are practice: students try as many times as they need, and nothing is graded as a test.
+2. **Practice only.** Each student has up to three graded attempts per step. After three unsuccessful attempts the student reads the solution and confirms understanding. Exercises carry no exam grade.
 3. **Real AI.** Both assistants and the grading of free-form answers use OpenAI through the Responses API.
 4. **The assistants help students think, not copy.** On an unsolved exercise they give hints and ask questions, never the answer.
 5. **Content lives in markdown files.** The files in `content/` are the source of truth; the database is filled from them by `import_content`.
@@ -32,7 +32,7 @@ Guiding principles:
 | Section (`Section`): one portion of the longread | Раздел |
 | Definition (`Definition`): a key definition on the main screen | Ключевые определения |
 | Problem (`Problem`), an exercise belonging to a section | Упражнение |
-| Step (`ProblemStep`): one step of a step-by-step problem, with its own prompt and answer, shown once the previous step is solved | Шаг |
+| Step (`ProblemStep`), a prompt and answer that unlock when the previous step is complete | Пункт |
 | General assistant | Спроси ИИ (on the main screen) |
 | Section assistant | Спроси ИИ (on a section's pages) |
 
@@ -67,10 +67,10 @@ content/
 
 Use `# Topic` for each group, then one `## Name` per expandable entry followed by its text (Markdown with LaTeX). Both topics and entries appear in file order. Each topic needs at least one entry. Older files containing only `## Name` entries still produce a single untitled list.
 
-The glossary includes all seven original definitions and additional excerpts from the longread, word for word:
+The glossary groups selected longread excerpts by topic. Keep the text and tables in each excerpt identical to the lesson.
 
 1. **Действительные числа** — the number line definition and the eight properties of addition and multiplication used in section 1.
-2. **Векторы** — n-мерный вектор, ℝⁿ, сумма векторов, произведение вектора на скаляр, нулевой вектор, скалярное произведение.
+2. **Векторы** — n-мерный вектор, ℝⁿ, сумма векторов, произведение вектора на скаляр, нулевой вектор, аксиомы операций над векторами. Use the eight numbered properties of addition and scalar multiplication from section 2. The dot product stays in the closing comment of that lesson only.
 3. **Векторные пространства** — the definition with all eight axioms and the three-step algorithm from section 3, including when to stop.
 
 ### Sections (`1.md` … `4.md`)
@@ -81,8 +81,11 @@ The glossary includes all seven original definitions and additional excerpts fro
 - Tables are markdown tables; figures are `![](img/…)` with an italic caption line `*Рисунок N. …*`.
 - Coloured text in the LaTeX (`\colora{…}`, `\textcolor`) becomes bold, unless the colour carries meaning (then a note to the user before deciding).
 - **Splitting examples from exercises.** In the LaTeX, the exercises are worked examples (`Ex`) with their solutions. The worked examples that become exercises leave the section text; their solutions go to the corresponding file in `content/problems/`, cut into **steps** that follow the solution's own course, so the student solves the problem bit by bit instead of facing it whole. Some examples stay in the text, so students see the method before trying it. The split and the steps are proposed in step 2 and approved by the user before the import. The approved split:
-  - Section 1: the operation $x \oplus y = \frac{x+y}{2}$ becomes an exercise with a step per property (commutativity, associativity, a neutral element, an opposite element).
-  - Section 2: the `Pb` block («Самостоятельно проверь оставшиеся четыре свойства…») becomes an exercise with a step per property and newly written reference proofs.
+  - Section 1 has three exercises. The Markdown headings, navigation buttons and exercise URLs all use 1, 2 and 3 in that order.
+    1. **Properties of operations** (four parts). Identify properties of addition, match multiplication identities with property numbers in Table 1, and identify a counterexample to commutativity. After a successful match or a solution reveal, show the four equations with property numbers 7, 8, 5 and 6 and their names in a compact table.
+    2. **Shifted addition** (four parts). For $x\oplus y=x+y+1$, compute both parenthesizations using 2, 3 and 4, then choose whether that one example proves associativity. Both values are 11 and the choice is «Нет». Find the neutral element, select the opposite of 5 and give a five-field counterexample to distributivity.
+    3. **Arithmetic mean** uses the operation $x \oplus y = \frac{x+y}{2}$ in six steps. First, evaluate $6 \oplus 10$ and $(-3) \oplus 4$ in two fields checked together. Second, prove commutativity with an equation connecting $x\oplus y$ and $y\oplus x$. Justify it by citing commutativity of ordinary addition or showing the intermediate equalities. Accept [+] for ⊕. Naming the property alone or writing only $x+y=y+x$ earns partial credit. Third, read the associativity axiom and enter a counterexample with three numbers and both computed sides. Fourth, justify whether zero is neutral. Fifth, find the values that leave 5 and 7 unchanged separately. After completion, show why those values rule out a common neutral element. Sixth, explain whether an opposite element can be defined. AI grades steps 2, 4 and 6. Steps 4 and 6 need a reason.
+  - Section 2 has one exercise with four proofs. Each part names an axiom by its number in the lesson and glossary (2, 5, 6, 8) and shows the identity. Students compare the corresponding components for an arbitrary index and identify the property of real numbers that justifies the equality.
   - Section 3, «Примеры»: the first example ($V = [-1; 1]$) stays worked; the others ($\alpha \odot x = \alpha^2 x$, $\{(x; 2x)\}$, $2\times2$ matrices, polynomials of degree ≤ 2, of degree exactly 2, $x \oplus y = x+y+1$) become exercises whose steps follow the longread's algorithm: Шаг 1 (the operations stay in $V$), Шаг 2 (neutral and opposite elements, multiplication by one), Шаг 3 (the other axioms, as far as the example checks them), then the conclusion «является / не является». Where the example stops early (an axiom fails), its steps stop there too and lead to the conclusion. A step may be split further where the example does several things at once (e.g. finding $e$, then $-x$, in the last example).
   - The course team may add more problems later; the format allows it.
 
@@ -91,7 +94,7 @@ The glossary includes all seven original definitions and additional excerpts fro
 Each section has an editable Markdown file. Put problems in display order, separated by `---`. A section without exercises has an empty file. To add exercises, append or insert blocks with unused positive numbers in that section, then rerun the import. Keep existing problem and step numbers stable to preserve progress.
 
 ```
-## Задача 3
+## Упражнение 3. Проверка аксиом
 
 раздел: 3
 
@@ -100,7 +103,7 @@ Each section has an editable Markdown file. Put problems in display order, separ
 а умножение на скаляр задаётся операцией $\alpha\odot x=\alpha^2x$.
 Проверь по шагам, является ли $V$ векторным пространством.
 
-### Шаг 1. Операции сложения и умножения
+### Пункт 1. Операции сложения и умножения
 Выводят ли операции сложения и умножения на скаляр за пределы $V$?
 
 #### Ответ
@@ -111,7 +114,7 @@ Each section has an editable Markdown file. Put problems in display order, separ
 #### Решение
 По определению в результате получается число.
 
-### Шаг 2. Проверь аксиому 8
+### Пункт 2. Проверь аксиому 8
 Выполняется ли $(\alpha+\beta)\odot x=\alpha\odot x+\beta\odot x$? Обоснуй.
 
 #### Ответ
@@ -121,24 +124,36 @@ Each section has an editable Markdown file. Put problems in display order, separ
 #### Решение
 ...
 
-### Шаг 3. Вывод
+### Пункт 3. Вывод
 ...
 ```
 
-- **`раздел: N`** must match the section number in the filename. Problems are shown in file order.
-- **One answer or steps.** A problem has either one `### Ответ` (with `### Решение`) or steps `### Шаг 1. Title`, `### Шаг 2. Title`, … numbered in order. Each step has its own prompt (markdown with LaTeX), `#### Ответ` and `#### Решение`. The steps are shown one at a time: a step appears once the previous one is solved, and the earlier steps stay visible above it with the student's solved answers. A problem is solved when its last step is.
+- **Exercise headings** use `## Упражнение N` with an optional short title after a period for the editor. The importer also accepts `## Задача N`. The number identifies the exercise in URLs and progress records. The `раздел: N` line must match the section number in the filename. Problems are shown in file order.
+- **One answer or steps.** A problem has either one `### Ответ` (with `### Решение`) or steps `### Пункт 1. Title`, `### Пункт 2. Title`, … numbered in order. The importer also accepts the existing `### Шаг N. Title` spelling. The student sees «Пункт N из M» in either case. Each step has its own prompt (markdown with LaTeX), `#### Ответ` and `#### Решение`. A new step appears when the previous one is complete. Earlier steps stay visible with the student's answers and any revealed solutions. A problem with one answer has the same attempt limit as a single step.
 - **Answer types** (as in ai-edu-exp, without the vector board):
   - `тип: число`: checked automatically. Reference answers use a restricted subset of SymPy syntax with real numbers, arithmetic and powers, `pi`, `sqrt`, `Rational`, `sin`, `cos` and `tan`. Write reference decimals with a point. Examples include `23/14`, `sqrt(61)` and `Rational(1, 2)`.
   - `тип: вектор`: components separated by «;» (`(8; 4)`); checked automatically.
+  - `тип: числа` supplies two or more labelled fields, each written as `- label | number` on its own line. Labels support inline math. Use the same reference grammar as for a single number. For matching properties, write every row as `- equation | positive integer | property name`. Withhold the mapping until a correct answer or solution reveal. In narrow panes show the number and name below each equation.
+  - `тип: числа и выбор` combines numeric fields with a single choice. After the numeric rows add `? question` and at least two checklist options, exactly one checked. The fields and choice form one attempt. Require all values and a selection before grading, and give partial credit for a partially correct answer.
+  - `тип: контрпример для среднего` supplies five fields for $x,y,z$, the left side and the right side. The reference is an example in Markdown for the solution reveal. Accept any real triple whose two computed sides $(x+y+2z)/4$ and $(2x+y+z)/4$ match the submitted values and differ from each other.
+  - `тип: контрпример для дистрибутивности` asks for $\alpha,x,y$ and both sides of the distributive law for $x\oplus y=x+y+1$. Check the exact values $\alpha(x+y+1)$ and $\alpha x+\alpha y+1$ locally and require them to differ. The example in the Markdown appears only on a solution reveal.
   - `тип: выбор`: options as a checklist, the correct ones ticked; checked automatically.
   - `тип: развёрнутый`: explanations and proofs; graded by the AI against the reference answer and the solution. A short reference answer follows the type line.
-- **`Решение`** (a problem's or a step's) is the reference solution: for the grader and the assistant, and shown to a student who asks for it after three wrong tries (see "Answering").
+- An optional **`Критерий`** between `Ответ` and `Решение` sets the standard for a sufficient free-form answer on that step. Only the grader receives it. Never render it, even on a solution reveal.
+- **`Решение`** supplies the reference solution for the grader and section assistant. The student sees it automatically after three unsuccessful attempts at that step (see "Answering").
+- An optional **`Вывод`** following `Решение` appears once the student answers correctly or confirms understanding of the revealed solution. It stays above the next step on later visits.
 
 ### Content import
 
 `manage.py import_content content/` reads the files and replaces the content in the database, keeping students' progress where sections and problems still exist (matched by section number and problem number; a step by its number). Everything is parsed before anything is written, in one transaction.
 
-Adding a new exercise reopens a completed section, including one previously completed by reading alone. Keep the original opening time and existing exercise progress. Reordering exercises or importing the same content again leaves completion unchanged.
+Adding a new exercise or step reopens a completed section, including one previously completed by reading alone. When an import removes exercises or steps, mark the section complete for students who have finished all remaining work, including any required solution confirmations. Sections with no exercises stay outside the progress count. Keep the original opening time, the student's choice to start practice and existing exercise progress. Reordering exercises or importing the same content again leaves completion unchanged.
+
+To prepend a warm-up, renumber the original steps and leave their other fields unchanged. When the original sequence exactly matches the end of the revised exercise, the importer moves the existing step records to their new numbers. Their drafts, attempts and confirmations still belong to those steps. Returning students complete the new step before resuming.
+
+The Section 1 migrations split the former eight-part exercise in two and renumber all three exercises to match their display order. Existing attempts and solution confirmations for unchanged questions follow their original records. The new formats for former parts 5 and 8 start with three attempts each.
+
+When a step changes answer type, retire its old row with its original prompt, attempts and solution views. Create a fresh step at the same position, reopen the section and ignore submissions targeting the retired step.
 
 - **Errors** stop the import and change nothing: a missing file, a file that doesn't follow its format, an unknown answer type, a choice answer without a correct option, a problem in an unknown section, steps out of order, a step without a prompt or an answer, or both `### Ответ` and steps in one problem.
 - **Warnings** are reported and the import goes on: a problem without a solution, number and vector answers that can't be parsed, missing images, control characters (a LaTeX backslash lost to escaping), a line with an unpaired `$`.
@@ -147,23 +162,25 @@ Every message names the file and line. Images are served from `content/img/` onl
 
 ## Screens
 
-The UI is in Russian and addresses the student as «ты». The header: the logo, two tabs «Главная» and «Материалы», and «Выйти».
+The UI is in Russian and addresses the student as «ты». Both screens share a full-width header. Keep the logo, navigation and account menu in the same positions across pages, including when a vertical scrollbar appears. «Выйти» is in the account menu.
 
 ### Main screen («Главная»)
 
-- The course cover uses the university design kit. Show the longread title, section status segments and «Пройдено разделов: X из N». Keep «К материалам» and «О лонгриде» together below the title. «К материалам» opens the first unfinished section, or the first section if all are finished.
+- Centre the home content and footer within the university layout limit of 75rem (1200px at the default font size). On narrower screens they use the available width with the standard side margins.
+- The course cover uses the university design kit. Show the longread title, section status segments and «Пройдено разделов: X из N». Count only sections with exercises (currently three). Keep «К материалам» and «О лонгриде» together below the title. «К материалам» opens the first unfinished lesson, or the first lesson if all are finished.
 - **«О лонгриде»** starts expanded with the full **Контекст** and **Задача лонгрида** above the assistant. Show them side by side from 1024px and in reading order on narrower screens. Only «Понятно» saves the acknowledgement for that student. It folds the description into the visible «О лонгриде» control, brings it into view, and highlights and focuses it. Respect reduced motion. On later visits the text starts folded. Students can always reopen it. Acknowledging the intro does not affect section progress.
 - **«Спроси ИИ»** spans the cover below the introduction at all widths. In Step 3 show a disabled composer, «Скоро» and example questions. The general assistant becomes active in Step 6.
 - **«Ключевые определения»** follows the cover. Show each numbered topic as an independent list, with three columns from 1024px and stacked topics below that width. Expanding one entry moves only later entries in its own column. Students can keep several entries open at once.
 
 ### Materials screen («Материалы»)
 
-- **Sections:** from 768px, «Разделы» is a left sidebar that starts open beside the lesson. Its heading collapses or reopens the list. On phones the same links open in a slide-in drawer. Highlight the current item and allow free navigation. A circle marks each numbered section as unopened (empty), opened (yellow), or finished (green). Opening a numbered section without exercises finishes it. Otherwise every exercise must be solved or completed with a solution shown.
-- **«Введение»** is the first, unnumbered link in the list. At `/materials/intro/` show the same **Контекст** and **Задача лонгрида** from `intro.md` as on the home page, in one reading column. «Следующий раздел» opens the first numbered section. The introduction is always available, even after «Понятно». Visiting it leaves the home acknowledgement, the four-section progress count and the resume destination unchanged.
+- **Sections.** From 768px, «Разделы» is a left sidebar that starts open beside the lesson. Its heading collapses or reopens the list. On phones the same links open in a slide-in drawer. Highlight the current item and allow free navigation. A circle marks each section with exercises as unopened (empty), opened (yellow), or finished (green). The section finishes when every exercise is complete, including confirmation of any revealed solutions.
+- **«Введение» and «Заключение»** have unnumbered headings and the same neutral book icon in the menu. Both leave the home acknowledgement, progress and resume destination unchanged. Keep the existing conclusion URL `/materials/4/`. At `/materials/intro/` show the same **Контекст** and **Задача лонгрида** from `intro.md` as on the home page. «Следующий раздел» opens the first numbered section. The introduction remains available after «Понятно».
+- **Reading before practice.** On a student's first visit to each lesson, show theory and the message «Прочитай материал, прежде чем приступить к задачам.» in the exercise pane or tab. Place «Перейти к упражнениям» at the end of the theory. The button opens practice in place and switches to the exercise tab on small screens. Preserve the requested exercise for direct links. Until the student starts practice, withhold exercise content and reject answers. Remember this choice per student and lesson across visits, including for students with existing attempts. The button remains available to return to practice. Staff can preview exercises directly.
 - **Desktop (1024px and up):** use the available width with theory on the left (55%) and practice on the right (45%). Each pane scrolls independently under its heading. Keep exercise tiles visible. Changing exercise swaps the practice pane through HTMX and updates browser history, preserving the theory reading position. Sections without exercises use a centred reading column up to 45rem wide.
-- **Tablet and phone (below 1024px):** use full-width «Теория» / «Упражнения» tabs retaining both scroll positions, including on Back and Forward within an exercise. A pending exercise request must never override a later tab or history navigation. End theory with «К упражнениям». Hide tabs for sections without exercises. Keep wide tables and formulas scrollable within the pane.
-- **Exercises:** open the first exercise in file order by default. Display one problem at a time with numbered tiles in file order, a ring around the current tile and previous/next navigation. Tile statuses are empty (unstarted), yellow (started), green (solved) and grey-green (solution shown). Step 3 shows only statements and the first prompt. Attempts, tile progress and completion of exercise sections arrive in Step 4. End the last exercise or a theory-only section with «Следующий раздел» or «На главную» at the end of the course.
-- **URLs:** `/materials/` resumes at the first unfinished section or the first section after completion. Use stable imported numbers for `/materials/<section>/` and `/materials/<section>/exercises/<problem>/`. Display numbers follow file order.
+- **Tablet and phone (below 1024px)** use full-width «Теория» / «Упражнения» tabs retaining both scroll positions, including on Back and Forward within an exercise. A pending exercise request must never override a later tab or history navigation. Hide tabs for sections without exercises. Keep wide tables and formulas scrollable within the pane.
+- **Exercises.** Open the first exercise in file order by default. Display one problem at a time with numbered tiles in file order, a ring around the current tile and previous/next navigation. Tile statuses are empty (unstarted), yellow (in progress, including a solution awaiting confirmation), green (solved independently) and grey-green (completed with a solution). Keep the header free of aggregate completion counts. End the last exercise or a theory-only section with «Следующий раздел» or «На главную» at the end of the course.
+- **URLs.** `/materials/` resumes at the first unfinished lesson with exercises or the first lesson after completion. Use stable imported numbers for `/materials/<section>/` and `/materials/<section>/exercises/<problem>/`. Display numbers follow file order. The first «Перейти к упражнениям» sends a POST to the exercise URL.
 - **Section assistant (Step 5).** «Спроси ИИ» opens a floating panel over the text (about 26rem × 40rem) or a full-screen panel on phones. «Развернуть» enlarges the panel. «–» or Escape folds it. Each exercise has «Спросить ИИ», which opens the panel and starts the question with «Упражнение 2: ».
 
 ### Reading and progress
@@ -172,26 +189,47 @@ The UI is in Russian and addresses the student as «ты». The header: the logo
 | --- | --- | --- |
 | Open the home page | Home | None. Only «Понятно» saves the acknowledgement. |
 | Open «Введение» | Introduction | None |
-| Open a numbered section with exercises on desktop | Theory, plus an automatic view of the first exercise | Mark the section opened |
-| Follow a direct exercise link on desktop | Exercise, plus an automatic view of theory | Mark the section opened |
-| Open a section with exercises below 1024px, including via an exercise link | Only the visible tab | Mark the section opened |
+| Visit a lesson or exercise before starting practice | Theory only | Mark the section opened |
+| View the reading hint | None | None |
+| Start practice with «Перейти к упражнениям» | One deliberate exercise view | Save the start for this student and section |
+| Reopen a lesson on desktop after starting practice | Theory, plus an automatic view of the first exercise | Preserve progress |
+| Follow a direct exercise link on desktop after starting practice | Exercise, plus an automatic view of theory | Preserve progress |
+| Reopen a lesson below 1024px after starting practice | Only the visible tab | Preserve progress |
 | Switch tabs or choose another exercise | The newly selected theory or exercise | Preserve the first opening time |
-| Open a numbered section without exercises | Theory | Mark the section finished |
+| Open «Заключение» | Theory | None |
 
-Preserve the first opening time and any existing completion time on repeat visits. Showing a prompt alone never counts as an attempt. A failed page or exercise fragment render must leave both progress and view records unchanged.
+Preserve the first opening time and any existing completion time on repeat visits. Showing a prompt alone never counts as an attempt. A failed page or exercise fragment render must leave both progress and view records unchanged. If rendering feedback fails, roll back the attempt, solution reveal or confirmation and any section completion. Keep the usage record for a billable grading call.
 
 ### Answering
 
 As in ai-edu-exp:
 
 - **Number and vector answers:** a text field with a live LaTeX preview; checked at once with SymPy, through the app's own parser (never SymPy's `parse_expr` on student input). Exact forms are compared exactly; a decimal counts when within 0,005 of the exact value.
+- **Grouped numeric fields** use the same parser and require exact values, including decimals. Preview expressions together. Each group counts as one attempt. Empty or unreadable fields cost no attempt. Award partial credit for one correct side or correctly computed equal sides in the counterexample, or for some correct fields in a fixed group.
 - **Choice:** radio buttons when one option is correct, checkboxes when several are.
 - **Free-form:** a text area accepting markdown with LaTeX (live preview), and an optional photo of handwritten work (JPEG, PNG or WebP, up to 5 MB). Graded by the AI in a few seconds («Проверяем…»).
-- **Steps:** a step-by-step problem shows its statement, then its steps up to the first unsolved one: «Шаг 1. …» with its prompt, answer field, «Проверить» and verdict. Once a step is solved, it stays solved (shown with the student's answer and the verdict) and the next step appears under it. Steps not reached yet are not sent to the browser; the statement says how many steps there are («Шаг 2 из 4»). A student who is stuck keeps trying, asks the assistant, moves on to another problem, or asks for the solution (below).
-- The verdict is верно, частично верно or неверно, with short feedback. After a wrong answer the student tries again or asks the assistant, as many times as needed. Every attempt is stored.
-- **Solution after three tries:** after three wrong (or partly right) answers to a step (or to a problem with one answer), «Показать решение» appears under it; answers that can't be read don't count. It asks «Точно показать решение? Попробуй сначала спросить ИИ» and then shows that step's reference answer and solution. The step then counts as done with the solution shown: the next step appears, and the step can no longer be answered. The solution of a step is never sent to the browser before that. A problem whose steps are all done, solved or shown, is finished; the tile and the counts tell the two apart («решено самостоятельно» / «с решением»).
-- Unsent answers are kept in the browser as they are typed (not photos), per user and step, and dropped once the step is solved.
-- An answer that can't be read gets a message under the field and is not an attempt. When AI grading is unavailable (no key, a limit, an API error), the student sees «Проверка развёрнутых ответов сейчас недоступна, попробуй позже» and nothing is stored. The same answer sent twice within 30 seconds is one attempt.
+- **Live preview.** Keep the previous preview visible while edits are pending. Update the text and typeset math together, ignoring late responses. For incomplete numeric expressions or failed requests, show the current input as plain text in an already open preview. Clear it when the answer is empty.
+- When the statement or current prompt uses $\oplus$, offer a copy button and a brief paste hint beside the free-form field. Copy the plain character ⊕. If clipboard access fails, select the character for manual copying.
+- **Steps.** Show the statement, completed steps and the current step, with «Пункт 2 из 4», the prompt, answer field, «Проверить» and feedback. Keep future prompts and unrevealed reference answers and solutions on the server.
+- Keep both panes at their current reading positions when a grade arrives or a solution is confirmed, even if the student scrolled while waiting. Show the verdict inline. Let students scroll to read the solution, conclusion and next step at their own pace.
+- Keep unsent text and selections in the browser per student and step. Exclude photos. Clear drafts when the step stops accepting answers.
+- An unreadable answer gets a message under the field and costs no attempt. When AI grading is unavailable (no key, a limit, an API error), the student sees «Проверка развёрнутых ответов сейчас недоступна, попробуй позже». Save no attempt in either case. The same answer sent twice within 30 seconds is one attempt.
+
+#### Three attempts per step
+
+Give each student three graded attempts on each step, including a problem with a single answer. Show the limit beside the answer field before the first submission. Use text so the limit is clear without relying on colour.
+
+| Before submission | Visible counter | Guidance |
+| --- | --- | --- |
+| First attempt | Попытка 1 из 3 | Если за три попытки не получится ответить верно, откроется решение. |
+| After one unsuccessful attempt | Попытка 2 из 3 | У тебя ещё две попытки. |
+| After two unsuccessful attempts | Попытка 3 из 3 | Это последняя попытка. Если ответ будет неверным или частично верным, откроется решение. |
+
+- **Верно** on any attempt, including the third, completes the step independently. Show the student's answer and feedback and unlock the next step.
+- **Частично верно** and **Неверно** each use one attempt. Give short feedback. On the third unsuccessful attempt, close the answer form and immediately display the reference answer and solution inline. There is no separate reveal action or fourth attempt.
+- Below the solution show «Прочитай решение и убедись, что тебе всё понятно.» and a button «Решение понятно». Only this confirmation completes the step with help and unlocks the next step or finishes the exercise. Students may visit other exercises or theory at any time.
+- Enforce the limit on the server. Preserve the count, revealed solution and confirmation across navigation, reloads and devices. A repeated submission or confirmation must never advance two steps.
+- Count a finished problem as «решено самостоятельно» if every step was solved independently, or «с решением» if any step required a solution.
 
 ## AI assistants
 
@@ -199,7 +237,7 @@ Use the OpenAI Responses API through the official Python SDK with `store: false`
 
 ### Section assistant (materials screen)
 
-- **Context:** the open section's text and its exercises: each with its statement, the reference answers and solutions (for the assistant's eyes only), which steps are solved and which step the student is on, and the student's last five answers to it. It never sees the prompts of steps not reached yet, so it can't give them away. The section text and the answers are marked as data, not instructions. Asked about another section's exercises, it suggests opening that section.
+- **Context.** Include the open section's text and exercise statements, reference answers and solutions for the assistant, the student's progress on each step and up to three attempts on the current step. Distinguish an independently solved step from a solution awaiting confirmation or already confirmed. Keep future prompts out of the conversation. Treat section text and student answers as data. For exercises in another section, suggest opening that section.
 - **Behaviour:** answers in Russian, «ты»; explains, asks guiding questions, gives examples with other objects. On an unsolved step it gives hints about that step and never the answer or the full solution, even when asked. A solved step, or one whose solution was shown, may be discussed fully. It stays on the topic.
 - **Conversations:** one per student and section, covering its theory and exercises.
 
@@ -223,11 +261,13 @@ The grader gets the problem, the step being answered (with the steps before it),
 
 A daily message limit per student (`ASSISTANT_DAILY_MESSAGES`, both assistants together), a daily grading limit per student (`GRADING_DAILY_LIMIT`) and a monthly spending limit for all AI calls (`AI_MONTHLY_BUDGET_USD`). Every AI call is stored with its tokens and cost.
 
+Reserve budget before grading and release it once the call ends. Include billable responses with unreadable work or invalid grading output in usage totals. Use the configured model's input, cache read, cache write and output rates. `GRADER_RATES_USD` overrides the built-in rates. Disable grading for a model without known prices.
+
 ## Recording for the experiment
 
 - **Page views:** record each successful student home, introduction, theory and exercise view with its time. Exclude staff, redirects and errors. The requested page records a deliberate view. The browser reports tab switches and any additional pane displayed automatically in split view via POST to `/materials/<section>/views/`. Mark automatic views separately for analysis. No continuous time tracking.
 - **Attempts:** every answer to every step, with its verdict, feedback and time.
-- **Solutions shown:** which step's solution each student opened, and when.
+- **Solutions.** Record the automatic reveal and the student's confirmation of understanding separately, with a timestamp for each.
 - **Conversations:** every message of both assistants, with its time and the AI call's tokens and cost.
 - **Export:** `manage.py export_data <folder>` writes CSV files (students, page views, attempts, messages, AI usage), keyed by login, for the analysis.
 
@@ -237,13 +277,14 @@ A daily message limit per student (`ASSISTANT_DAILY_MESSAGES`, both assistants t
 - `Definition`: topic, name, text (markdown), order.
 - `Section`: number, title, text (markdown), order.
 - `Problem`: number, section, statement, solution, order.
-- `ProblemStep`: problem, number (a problem with one answer has a single step, number 0, with no title or prompt), title, prompt, answer type, reference answer, choice options (text, correct), solution.
-- `SectionProgress`: student, section, opened at, finished at.
+- `ProblemStep` stores the problem, number (0 for a single answer), title, prompt, answer type, reference answer, numeric labels, optional property names, the choice prompt and options, private grading criteria, solution, conclusion and optional retirement time. Each step number is unique among current steps of a problem.
+- `SectionProgress` stores the student, section, first opening time, whether practice has started and the completion time.
 - `IntroAcknowledgement`: student (unique), time of the first «Понятно» submission.
 - `PageView`: student, page (main, introduction, section theory, a problem), section, problem, automatic, created at.
-- `SolutionView`: student, step, created at. One per student and step; it makes the step done.
-- `Attempt`: student, step, answer (text; options picked; photo and its type), verdict, feedback, note for the analysis, the AI call, created at.
-- `AIUsage`: user, kind (grading, section assistant, general assistant), model, tokens (input, output, cache), cost in dollars, request id, created at.
+- `SolutionView` records the student, step, reveal time and optional confirmation time. Keep one row per student and step. A missing confirmation time means the solution is visible and the step is still in progress.
+- `Attempt` records the student, step, turn (1–3), text, selected options, photo and its type, verdict, feedback, analysis note, grading call and time. Each turn is unique per student and step.
+- `AIUsage` records the user, kind (grading, section assistant, general assistant), model, tokens (input, output, cache reads and writes), cost in dollars, request ID and time.
+- `GradingReservation` holds the estimated maximum cost during a grading request. Only one grading request per student can be in flight.
 - `Conversation`: student, section (empty for the general assistant's), created at. `Message`: conversation, role, text, the AI call, created at.
 - Users: Django users with a login (username); the admin is staff.
 
@@ -301,7 +342,7 @@ Not copied: the roadmap, skills and levels, the exam and its results, «Итог
 | --- | --- |
 | One longread, «Векторные пространства», four sections | More topics |
 | Main screen with the opening text, definitions and the general assistant; materials screen with exercises and the section assistant | |
-| Step-by-step exercises: number, vector, choice, free-form with photos | |
+| Step-by-step exercises with numbers, groups of numeric fields, counterexamples, vectors, choices and free-form answers with photos | |
 | Recording and CSV export for the analysis | A dashboard; time-on-page tracking in the browser |
 | Generated login + password accounts | |
 
@@ -310,7 +351,7 @@ Not copied: the roadmap, skills and levels, the exam and its results, «Итог
 1. ✅ Project setup: git, uv, Django, PostgreSQL in Docker, the design kit, KaTeX and HTMX, the style guide page, accounts with the lockout, `create_students`; the materials moved to `course materials/`.
 2. ✅ Content: convert the LaTeX into `content/` (the examples/exercises split approved by the user first; TikZ figures as SVG); the data model, `import_content`, the read-only admin.
 3. ✅ Student screens with a shared introduction, grouped definitions, a general assistant preview, responsive theory and practice panes, bookmarkable exercises, section progress and page views. Exercises show the statement and first prompt.
-4. **Next — answering exercises.** Add answer fields with live previews, reveal steps one at a time, check structured answers automatically and grade free-form answers and photos with AI. Record attempts, solution views and AI usage, enforce limits and update exercise and section completion.
+4. **Answering exercises (ready for review).** Add answer fields with live previews, reveal steps one at a time, check structured answers automatically and grade free-form answers and photos with AI. Show and enforce three attempts per step. Automatically reveal the solution after three unsuccessful attempts and require confirmation of understanding. Record attempts, reveals, confirmations and AI usage, enforce limits and update exercise and section completion.
 5. The section assistant: panel, streaming, hint-only behaviour, limits.
 6. The general assistant on the main screen.
 7. `export_data`, `seed_demo`, the README for deployment; polish at 375px; a test run with a few people.

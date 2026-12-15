@@ -1,25 +1,12 @@
 {% load content %}
-<div class="practice-header" data-problem="{{ problem.number }}" data-url="{% url 'exercise' section.number problem.number %}">
-  <h2 class="pane-heading h3">Упражнения</h2>
-  <nav class="exercise-tiles" aria-label="Упражнения раздела">
-    {% for item in problems %}
-      {% url 'exercise' section.number item.number as link %}
-      <a href="{{ link }}" hx-get="{{ link }}" aria-label="Упражнение {{ forloop.counter }}"
-         {% if item == problem %}aria-current="page"{% endif %}>{{ forloop.counter }}</a>
-    {% endfor %}
-  </nav>
-</div>
+{% include "learning/partials/practice_header.html" %}
 <div class="pane-scroll" tabindex="0" data-math>
   <div class="exercise-body stack">
     <h3 class="h2" tabindex="-1">Упражнение {{ position }}</h3>
     <div class="prose">{{ problem.statement|markdown }}</div>
-    {% if step.number %}
-      <div class="exercise-step stack">
-        <span class="text-sm text-secondary">Шаг 1 из {{ step_count }}</span>
-        <h4 class="h3">{{ step.title|plain_title }}</h4>
-        <div class="prose">{{ step.prompt|markdown }}</div>
-      </div>
-    {% endif %}
+    <div class="step-list stack" hx-swap="innerHTML settle:0ms">
+      {% include "learning/partials/steps.html" %}
+    </div>
     <nav class="exercise-move row" aria-label="Переход между упражнениями">
       {% if previous %}
         {% url 'exercise' section.number previous.number as back %}

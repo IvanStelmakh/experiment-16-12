@@ -1,0 +1,15 @@
+{% load content %}
+<table class="property-table text-sm" aria-label="Свойства умножения из таблицы 1">
+  <thead>
+    <tr><th scope="col">Равенство</th><th scope="col">№</th><th scope="col">Свойство</th></tr>
+  </thead>
+  <tbody>
+    {% for label, number, name in step.property_rows %}
+      <tr>
+        <td class="prose">{{ label|markdown }}</td>
+        <td>{{ number }}</td>
+        <td>{{ name }}</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>

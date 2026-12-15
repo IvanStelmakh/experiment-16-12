@@ -38,6 +38,7 @@
       renderMath(document.body);
     });
   }
+  document.addEventListener("answer:preview", event => renderMath(event.target));
 
   // --- Dialogs -----------------------------------------------------------------
 

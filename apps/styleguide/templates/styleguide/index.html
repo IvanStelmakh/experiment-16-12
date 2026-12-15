@@ -103,7 +103,7 @@
   <h2 class="h2">Кнопки</h2>
   <div class="row">
     <button class="btn btn--primary" type="button">Продолжить</button>
-    <button class="btn btn--secondary" type="button">К упражнениям</button>
+    <button class="btn btn--secondary" type="button">Перейти к упражнениям</button>
     <button class="btn btn--ghost" type="button">Позже</button>
     <button class="btn btn--primary" type="button" disabled>Недоступно</button>
   </div>
@@ -133,7 +133,7 @@
   <div class="chips">
     <button class="chip is-active" type="button">Теория</button>
     <button class="chip" type="button">Упражнения</button>
-    <button class="chip chip--attention" type="button">Шаг 2<span class="chip__dot" aria-hidden="true"></span></button>
+    <button class="chip chip--attention" type="button">Пункт 2<span class="chip__dot" aria-hidden="true"></span></button>
     <button class="chip chip--sm" type="button">Маленький</button>
   </div>
   <h3 class="sg-subtitle">Вкладки</h3>
@@ -210,8 +210,8 @@
     <div class="card card--media">
       <div class="card__media"><span class="tag tag--accent">Упражнение 3</span></div>
       <div class="card__body">
-        <span class="card__title">Четыре шага</span>
-        <span class="text-sm text-secondary">Каждый следующий шаг открывается, когда решён предыдущий.</span>
+        <span class="card__title">Четыре пункта</span>
+        <span class="text-sm text-secondary">Каждый следующий пункт открывается, когда решён предыдущий.</span>
       </div>
     </div>
     <div class="tile tile--info">Подсказка: посмотри определение векторного пространства.</div>
@@ -225,12 +225,12 @@
   <div class="stack">
     <div class="alert">Нейтральное сообщение.</div>
     <div class="alert alert--info">Диалоги с ИИ сохраняются для исследования.</div>
-    <div class="alert alert--success">Верно! Шаг решён.</div>
+    <div class="alert alert--success">Верно! Пункт решён.</div>
     <div class="alert alert--warning">Осталось два упражнения.</div>
     <div class="alert alert--danger">Неверно. Попробуй ещё раз или спроси ассистента.</div>
-    <div class="progress" role="img" aria-label="Пройдено 1 раздел из 4, 1 начат">
-      <div class="progress__bar" style="width: 25%"></div>
-      <div class="progress__bar progress__bar--pending" style="width: 25%"></div>
+    <div class="progress" role="img" aria-label="Пройден 1 раздел из 3, 1 начат">
+      <div class="progress__bar" style="width: calc(100% / 3)"></div>
+      <div class="progress__bar progress__bar--pending" style="width: calc(100% / 3)"></div>
     </div>
   </div>
 </section>
@@ -259,7 +259,7 @@
 
 <section class="sg-section" id="course-home">
   <h2 class="h2">Главная</h2>
-  {% include "learning/partials/course_home.html" with preview=True finished=1 total=4 %}
+  {% include "learning/partials/course_home.html" with preview=True finished=1 total=3 sections=sections|slice:":3" %}
 </section>
 
 <section class="sg-section stack" id="reading">
@@ -271,15 +271,22 @@
         <a href="/materials/2/">Теория</a>
         <a href="/materials/2/exercises/1/" aria-current="page">Упражнения</a>
       </nav>
+      {% include "learning/partials/practice_hint.html" %}
+      <div><button class="btn btn--primary" type="button" disabled>Перейти к упражнениям</button></div>
       <nav class="exercise-tiles">
-        <a href="/materials/3/exercises/1/" aria-current="page">1</a>
-        <a href="/materials/3/exercises/2/">2</a>
-        <a href="/materials/3/exercises/3/">3</a>
+        <a href="/materials/3/exercises/1/" data-status="solved">1</a>
+        <a href="/materials/3/exercises/2/" data-status="assisted">2</a>
+        <a href="/materials/3/exercises/3/" data-status="started" aria-current="page">3</a>
+        <a href="/materials/3/exercises/4/">4</a>
       </nav>
-      <div class="exercise-step stack" data-math>
-        <span class="text-sm text-secondary">Шаг 1 из 4</span>
-        <h3 class="h3">Ассоциативность сложения</h3>
-        <p>Докажи $(u+v)+w=u+(v+w)$.</p>
+      <div class="step-list sg-form stack" data-math>
+        {% include "learning/partials/steps.html" with steps=answer_examples step_count=answer_examples|length problem=sample_problem preview=True %}
+        <div class="answer-preview field">
+          {% include "learning/partials/answer_preview.html" with answer="Рассмотрим координату $u_i$." %}
+        </div>
+        <div class="answer-error">
+          {% include "learning/partials/answer_error.html" with error="Напиши решение или прикрепи фото." %}
+        </div>
       </div>
       <div class="exercise-move row">
         <a class="btn btn--secondary" href="/materials/3/exercises/1/">← Предыдущее</a>

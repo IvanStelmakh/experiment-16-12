@@ -24,6 +24,22 @@ uv run python manage.py runserver 8010
 
 Open http://127.0.0.1:8010/. The style guide is at `/styleguide/` (staff only).
 
+## Trying the exercises
+
+Open [Section 1](http://127.0.0.1:8010/materials/1/) as a student. Read the theory and select «Перейти к упражнениям» at the bottom. Do this once per section. A bookmarked exercise opens after that step on your first visit and directly on later visits. «Введение» and «Заключение» are available at any time and do not count toward progress.
+
+The [Section 1 file](content/problems/1.md), exercise buttons and links use the same numbering.
+
+1. [Properties of operations](http://127.0.0.1:8010/materials/1/exercises/1/) has four parts. The third pairs equations with property numbers and shows a table of names after success or a solution reveal.
+2. [Shifted addition](http://127.0.0.1:8010/materials/1/exercises/2/) begins with two calculations and a Да/Нет question graded together. The fourth part asks for a distributivity counterexample in five fields.
+3. [Arithmetic mean](http://127.0.0.1:8010/materials/1/exercises/3/) starts with two numeric examples. AI grades explanations in parts 2, 4 and 6. Students can copy ⊕ beside the answer field. The server checks a counterexample in part 3 and two numbers in part 5. The conclusion appears when part 5 is complete.
+
+[Section 2](http://127.0.0.1:8010/materials/2/exercises/1/) also accepts text, formulas and photos. Enter a proof with `$…$` to preview the math. Set `OPENAI_API_KEY` in the local `.env` and restart the server to grade proofs. The automated tests mock the client.
+
+Each step allows three graded attempts. Incorrect and partially correct answers use one attempt each. A repeated answer within 30 seconds counts once. Invalid input and unavailable grading leave the counter unchanged. After the third unsuccessful attempt, the solution appears automatically. «Решение понятно» confirms understanding and unlocks the next step. A correct third answer still counts as independent work.
+
+The browser saves drafts per student and step, excluding photos. Submitted work, including any photo, is stored in the course database. For free-form grading, the server sends the work and relevant course material to OpenAI with `store=false`. Students can open only their own submitted photos.
+
 ## Student accounts
 
 `create_students N` creates `student01` … `studentNN` (N up to 99, so logins always have two digits) with random 8-character passwords, without characters that are easy to confuse (0/O, 1/l/I), and prints the new ones as CSV once all of them are created (a failed run creates none):
@@ -41,7 +57,7 @@ After ten failed logins for one login from one address, logging in to it from th
 | Task | Command |
 | --- | --- |
 | Tests | `uv run pytest` |
-| Tests including mobile navigation (requires Chrome) | `uv run --with playwright pytest` |
+| Tests including reader navigation, answering and solution confirmation (requires Chrome) | `uv run --with playwright pytest` |
 | Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
 | Migrations | `uv run python manage.py makemigrations` then `uv run python manage.py migrate` |
 | Student accounts | `uv run python manage.py create_students 30` |
@@ -64,6 +80,7 @@ All configuration comes from environment variables (a local `.env` is read if pr
 | `OPENAI_API_KEY` | (empty) | OpenAI API key for the assistants and grading |
 | `ASSISTANT_MODEL` | `gpt-6.1-terra` | Model of both assistants |
 | `GRADER_MODEL` | `gpt-6.1-terra` | Model that grades free-form answers |
+| `GRADER_RATES_USD` | Built-in [GPT-6.1 Terra rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | Four comma-separated USD prices per million tokens for input, cache reads, cache writes and output. Set all four for another model. Grading stays disabled without known prices. |
 | `ASSISTANT_DAILY_MESSAGES` | `100` | Assistant messages per student per day (both assistants) |
 | `GRADING_DAILY_LIMIT` | `60` | Free-form answers graded per student per day |
 | `AI_MONTHLY_BUDGET_USD` | `50` | Spending cap for all AI calls per month, USD |
@@ -95,10 +112,16 @@ Run `uv run python manage.py import_content content/` to refresh it.
 ## Adding exercises
 
 Edit `content/problems/1.md` for section 1 or `content/problems/2.md` for section 2.
-The other sections follow the same layout. Copy an existing problem block, give it an
-unused `## Задача N` number in that file, and separate it from its neighbors with
-`---` on its own line. Keep the existing problem and step numbers when adding
-exercises. File order controls display order. A section with no exercises has an
+The other sections follow the same layout. To add an exercise, append a block with
+the next number, for example `## Упражнение 4. Название`. Separate blocks with
+`---` on its own line. File order controls display order. The number in each heading
+is used for links and saved progress. A section with no exercises has an
 empty problem file. The answer formats and step structure are in [SPEC.md](SPEC.md#content).
+
+For new questions use `### Пункт N. Title`. Existing `## Задача` and `### Шаг` headings still work.
+
+Section 1 demonstrates an optional private `#### Критерий` for AI grading, labelled
+numeric fields and a `#### Вывод` shown after completion. Changing a step's answer
+type archives its old prompt and attempts and gives students a fresh set of attempts.
 
 Apply the changes with `uv run python manage.py import_content content/`.
