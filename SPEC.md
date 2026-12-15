@@ -1,28 +1,57 @@
 # Education Format Experiment — Specification
 
-Updated 15 December 2026 · Step 4 ready for review
+Updated 15 December 2026 · Steps 1–4 implemented on `main`
 
-Students can read the longread, solve exercises step by step and review solutions. Steps 5 and 6 activate the section and general assistants respectively.
+## Handoff
+
+Step 4 was pushed to `origin/main` in [`2a088a4`](https://github.com/IvanStelmakh/experiment-16-12/commit/2a088a4d6732b13884fd8ab6679ad334a551f276). All 159 tests passed, including the Chrome suite. Django system and migration checks, Ruff and `git diff --check` also passed. The tests mock OpenAI. Live API access and model availability depend on the environment.
+
+| Area | Implemented through Step 4 |
+| --- | --- |
+| Home and reader | Shared introduction, independent glossary topics, reading before practice, bookmarkable exercises, responsive panes and per-student progress |
+| Course | Four numbered sections, three with exercises. Ten exercises contain 40 active parts. «Введение» uses the shared intro. «Заключение» is Section 4. Both are ungraded. |
+| Practice | Local checking, OpenAI grading of text and photos, previews, drafts, three attempts per part, solution confirmation, usage accounting and limits |
+| AI assistance | The only active AI feature is grading. The home composer shows «Скоро». Conversation storage, chat endpoints, streaming and the section panel are planned. |
+| Operations | `create_students` and `import_content` exist. Demo seeding, CSV study export and pilot preparation remain in Step 7. |
+
+Use the [agent guide](AGENTS.md) for working rules and the [README](README.md) for local setup and browser checks. The user edits exercise Markdown directly and works with the agent to import and polish it. The pilot needs no additional admin interface.
+
+### Deferred review finding
+
+**Finding 1 remains open by explicit decision.** Three [Section 3 solutions](content/problems/3.md) state the answer to the following «Вывод» question. This affects part 3 of exercises 1 and 2, and part 1 of exercise 5. A student can see the verdict in the authored explanation after three unsuccessful attempts, while the next prompt is still hidden. Leave this content unchanged until the user asks to revisit it.
+
+If reopened, move the explicit verdicts into the corresponding final solutions. Test both a full reload and the HTMX result before and after confirmation. Keep the final choice private until its own reveal. In Step 5, take particular care that hints for an earlier part do not expose a later conclusion.
+
+**Findings 2–4 were resolved in Step 4.** Removing unfinished work rechecks completion for each student. A failed result render preserves the turn, reveal and confirmation state while retaining billable AI usage. Invalid PNGs produce an inline error and animated photos retain their own warning. The regression tests are in [test_answers.py](tests/test_answers.py).
+
+### Next work
+
+Start with a plan for [Step 5](#section-assistant-materials-screen) and agree on it before implementation. Continue polishing exercise files section by section when requested. Preserve the graded work and the existing lesson text. See the [build order](#build-order) for the later steps.
+
+1. Design conversation and message storage per student and section. Use `apps/learning/progress.py` for the active step, attempt history and reveal status. Keep private criteria exclusive to grading.
+2. Plan an authenticated streaming endpoint in `apps/ai/` and `config/urls.py`. Share the monthly budget with grading, track assistant usage separately and enforce the combined assistant daily limit. The current `GradingReservation` and rate lookup are specific to grading.
+3. Integrate the floating panel and exercise shortcut with the existing reader. Verify isolation between students and sections, hints before solution access, interruption and retry, spending limits, scroll stability and phone layouts with mocked responses.
+4. Reuse the transport in Step 6 with only the longread as course context. Reserve export, demo accounts and the pilot run for Step 7.
 
 ## Overview
 
-A small prototype to test a learning format: students study one longread with exercises and two AI assistants, instead of attending a conventional lecture. About 30 students use the platform; a control group takes the same topic as a lecture. The comparison between the groups happens **outside the platform** (the course team's own test); the platform's job is to deliver the format well and to record what students did in it.
+The planned experiment compares two groups. About 30 students study one longread with exercises and two AI assistants. A control group takes the same topic as a lecture. The course team compares the groups **outside the platform** using its own test. The app delivers the learning experience and records activity for analysis.
 
 The topic is «Векторные пространства»: one longread (`course materials/materials.tex`, compiled as `materials.pdf`) that moves from real numbers to $n$-dimensional vectors to abstract vector spaces.
 
 The student journey:
 
-1. **Main screen («Главная»).** Students read **Контекст** and **Задача лонгрида**, check their progress, review definitions by topic and resume the course with «К материалам». The full-width **general AI assistant** sits between the introduction and the glossary.
+1. **Main screen («Главная»).** Students read **Контекст** and **Задача лонгрида**, check their progress, review definitions by topic and resume the course with «К материалам». The full-width preview between the introduction and the glossary becomes the general assistant in Step 6.
 2. **Materials screen («Материалы»).** Students can choose «Введение», any lesson or «Заключение». Each lesson starts with theory. After students open the exercises, they practise alongside the theory on desktop or switch tabs without losing their place on smaller screens. The **section assistant** will offer hints on the current material.
 
 Guiding principles:
 
 1. **Simple.** Two screens, no exam, no skills, no levels, no teacher view. Analysis happens on exported data.
 2. **Practice only.** Each student has up to three graded attempts per step. After three unsuccessful attempts the student reads the solution and confirms understanding. Exercises carry no exam grade.
-3. **Real AI.** Both assistants and the grading of free-form answers use OpenAI through the Responses API.
-4. **The assistants help students think, not copy.** On an unsolved exercise they give hints and ask questions, never the answer.
+3. **AI provider.** Free-form grading uses OpenAI through the Responses API. Both planned assistants will use the same provider.
+4. **Guided practice.** On an unsolved exercise the section assistant should give hints and ask questions. The general assistant should direct exercise questions to the relevant section.
 5. **Content lives in markdown files.** The files in `content/` are the source of truth; the database is filled from them by `import_content`.
-6. **Everything is recorded.** Page views, answers, attempts and conversations are stored with times, for the experiment's analysis.
+6. **Study records.** Record page views, graded attempts, solution reveals, confirmations and AI usage with times. Add conversations when the assistants launch.
 
 ### Glossary: code terms and interface names
 
@@ -40,8 +69,8 @@ Guiding principles:
 
 | Role | Who | Can do |
 | --- | --- | --- |
-| Student | One of the ~30 students of the experimental group | Read, solve exercises, use both assistants |
-| Admin | The developer / course team | Django admin (read-only content, accounts), account generation, data export |
+| Student | One of the ~30 students of the experimental group | Read and solve exercises. Use assistants once Steps 5 and 6 launch. |
+| Admin | The developer / course team | Manage accounts, inspect read-only content and preview the course. Data export is planned for Step 7. |
 
 Accounts are login + password pairs, generated by a management command and handed out to students; there is no self-registration. Logins are short and neutral (`student01` … `student30`), so the exported data needs no personal details. After ten failed logins for one login from one address, logging in to it from that address is refused for 15 minutes («Слишком много неудачных попыток…»). Behind the reverse proxy the address is the one the proxy reports.
 
@@ -169,7 +198,7 @@ The UI is in Russian and addresses the student as «ты». Both screens share a
 - Centre the home content and footer within the university layout limit of 75rem (1200px at the default font size). On narrower screens they use the available width with the standard side margins.
 - The course cover uses the university design kit. Show the longread title, section status segments and «Пройдено разделов: X из N». Count only sections with exercises (currently three). Keep «К материалам» and «О лонгриде» together below the title. «К материалам» opens the first unfinished lesson, or the first lesson if all are finished.
 - **«О лонгриде»** starts expanded with the full **Контекст** and **Задача лонгрида** above the assistant. Show them side by side from 1024px and in reading order on narrower screens. Only «Понятно» saves the acknowledgement for that student. It folds the description into the visible «О лонгриде» control, brings it into view, and highlights and focuses it. Respect reduced motion. On later visits the text starts folded. Students can always reopen it. Acknowledging the intro does not affect section progress.
-- **«Спроси ИИ»** spans the cover below the introduction at all widths. In Step 3 show a disabled composer, «Скоро» and example questions. The general assistant becomes active in Step 6.
+- **«Спроси ИИ»** spans the cover below the introduction at all widths. Keep the composer disabled with «Скоро» and example questions until Step 6.
 - **«Ключевые определения»** follows the cover. Show each numbered topic as an independent list, with three columns from 1024px and stacked topics below that width. Expanding one entry moves only later entries in its own column. Students can keep several entries open at once.
 
 ### Materials screen («Материалы»)
@@ -209,6 +238,7 @@ As in ai-edu-exp:
 - **Choice:** radio buttons when one option is correct, checkboxes when several are.
 - **Free-form:** a text area accepting markdown with LaTeX (live preview), and an optional photo of handwritten work (JPEG, PNG or WebP, up to 5 MB). Graded by the AI in a few seconds («Проверяем…»).
 - **Live preview.** Keep the previous preview visible while edits are pending. Update the text and typeset math together, ignoring late responses. For incomplete numeric expressions or failed requests, show the current input as plain text in an already open preview. Clear it when the answer is empty.
+- **Math layout.** Allow room for subscripts in inline expressions such as $5 \oplus e_5 = 5$. Scrolling over a short formula must scroll the surrounding pane. Keep wide matrices horizontally scrollable inside the available width.
 - When the statement or current prompt uses $\oplus$, offer a copy button and a brief paste hint beside the free-form field. Copy the plain character ⊕. If clipboard access fails, select the character for manual copying.
 - **Steps.** Show the statement, completed steps and the current step, with «Пункт 2 из 4», the prompt, answer field, «Проверить» and feedback. Keep future prompts and unrevealed reference answers and solutions on the server.
 - Keep both panes at their current reading positions when a grade arrives or a solution is confirmed, even if the student scrolled while waiting. Show the verdict inline. Let students scroll to read the solution, conclusion and next step at their own pace.
@@ -233,6 +263,8 @@ Give each student three graded attempts on each step, including a problem with a
 
 ## AI assistants
 
+The following two assistants and their shared streaming behaviour are planned for Steps 5 and 6. The [grader](#grading-free-form-answers) is already implemented.
+
 Use the OpenAI Responses API through the official Python SDK with `store: false`. The app stores the study records in its own database. Model names are settings (`ASSISTANT_MODEL`, `GRADER_MODEL`).
 
 ### Section assistant (materials screen)
@@ -243,7 +275,7 @@ Use the OpenAI Responses API through the official Python SDK with `store: false`
 
 ### General assistant (main screen)
 
-- **Context:** the whole longread (intro, definitions, every section's text), not the exercises' answers or solutions.
+- **Context.** Provide only the introduction, definitions and section texts. Exclude exercise files, solution keys, grading criteria and student attempts.
 - **Behaviour:** answers questions about the material in Russian, «ты»: explanations, other examples, connections between the sections. Asked to solve one of the platform's exercises, it doesn't, and suggests asking the section assistant on that section's page.
 - **Conversation:** one per student in a full-width panel on the main screen, between the longread introduction and the definitions.
 
@@ -255,21 +287,23 @@ Use the OpenAI Responses API through the official Python SDK with `store: false`
 
 ### Grading free-form answers
 
-The grader gets the problem, the step being answered (with the steps before it), its reference answer and solution and the student's answer (text and photo), and returns a verdict, short feedback (Russian, «ты», without gendered verb forms, without giving away the solution) and a one-line note for the analysis, as structured output (a JSON schema). The student's answer is marked as data.
+The Step 4 grader receives the statement, earlier step titles and prompts, the current prompt, its private criteria, reference answer and solution, and the student's text or photo. Exclude logins, future steps and other students' work. Treat the student's submission as data. Request structured output containing a verdict, brief Russian feedback using «ты» without gendered verb forms or solution disclosure, and a one-line analysis note.
+
+Validate static JPEG, PNG and WebP files up to 5 MB locally before reserving budget. Reject animated or unreadable files inline without sending them to the grader. Store a submitted photo with its graded attempt and restrict access to its author.
 
 ### Limits
 
-A daily message limit per student (`ASSISTANT_DAILY_MESSAGES`, both assistants together), a daily grading limit per student (`GRADING_DAILY_LIMIT`) and a monthly spending limit for all AI calls (`AI_MONTHLY_BUDGET_USD`). Every AI call is stored with its tokens and cost.
+Grading enforces `GRADING_DAILY_LIMIT` per student and `AI_MONTHLY_BUDGET_USD` across students. Both assistants will share the monthly budget and a separate per-student daily message limit (`ASSISTANT_DAILY_MESSAGES`). The defaults in [settings](config/settings.py) are configurable. Check model availability and rates before the pilot.
 
 Reserve budget before grading and release it once the call ends. Include billable responses with unreadable work or invalid grading output in usage totals. Use the configured model's input, cache read, cache write and output rates. `GRADER_RATES_USD` overrides the built-in rates. Disable grading for a model without known prices.
 
 ## Recording for the experiment
 
 - **Page views:** record each successful student home, introduction, theory and exercise view with its time. Exclude staff, redirects and errors. The requested page records a deliberate view. The browser reports tab switches and any additional pane displayed automatically in split view via POST to `/materials/<section>/views/`. Mark automatic views separately for analysis. No continuous time tracking.
-- **Attempts:** every answer to every step, with its verdict, feedback and time.
+- **Attempts.** Record each graded submission with its verdict, feedback and time. Exclude invalid submissions and drafts.
 - **Solutions.** Record the automatic reveal and the student's confirmation of understanding separately, with a timestamp for each.
-- **Conversations:** every message of both assistants, with its time and the AI call's tokens and cost.
-- **Export:** `manage.py export_data <folder>` writes CSV files (students, page views, attempts, messages, AI usage), keyed by login, for the analysis.
+- **Conversations (Steps 5 and 6).** Record messages with timestamps and the associated AI call's tokens and cost.
+- **Export (planned for Step 7).** `manage.py export_data <folder>` will write CSV files for students, page views, attempts, messages and AI usage, keyed by login for analysis.
 
 ## Data model
 
@@ -285,7 +319,7 @@ Reserve budget before grading and release it once the call ends. Include billabl
 - `Attempt` records the student, step, turn (1–3), text, selected options, photo and its type, verdict, feedback, analysis note, grading call and time. Each turn is unique per student and step.
 - `AIUsage` records the user, kind (grading, section assistant, general assistant), model, tokens (input, output, cache reads and writes), cost in dollars, request ID and time.
 - `GradingReservation` holds the estimated maximum cost during a grading request. Only one grading request per student can be in flight.
-- `Conversation`: student, section (empty for the general assistant's), created at. `Message`: conversation, role, text, the AI call, created at.
+- **Planned for Steps 5 and 6.** `Conversation` will store the student, optional section and creation time. `Message` will store the conversation, role, text, associated AI call and creation time.
 - Users: Django users with a login (username); the admin is staff.
 
 ## Technical foundations
@@ -304,7 +338,7 @@ The interface is Russian, «ты»; strings are written directly in templates an
 ### Stack
 
 - Python 3.12 + Django 5.2, server-rendered templates with HTMX; PostgreSQL; uv; Docker.
-- The OpenAI Python SDK; server-sent events for streaming.
+- The OpenAI Python SDK for grading. Server-sent events are planned for chat.
 - SymPy for number and vector answers.
 - Markdown with math kept intact for KaTeX; HTML sanitised with nh3. Text written by students or the AI is rendered without images, ids or classes.
 
@@ -312,7 +346,7 @@ The interface is Russian, «ты»; strings are written directly in templates an
 
 - A Docker image (gunicorn with threaded workers, so a streamed reply holds a thread); `migrate` and `import_content content/` run on every deploy. All configuration through environment variables, listed in `.env.example` and the README. The university's server runs Docker and PostgreSQL; deploying there is the user's.
 - `manage.py create_students N` (N up to 99) creates `student01` … `studentNN` with random passwords and prints them as CSV, to hand out (existing accounts are left alone; a failed run creates none).
-- `manage.py seed_demo` creates demo accounts at different stages (nothing done; half the sections finished with a few attempts and a short conversation), with no AI calls.
+- **Planned for Step 7.** `manage.py seed_demo` will create one fresh demo account and another with partial progress, attempts and a short conversation, without calling OpenAI.
 
 ## What is copied from ai-edu-exp
 
@@ -330,13 +364,15 @@ Copied, adapted and trimmed; never linked or imported from the other repository.
 | Answer checking with SymPy and the app's own parser | `apps/learning/checking.py` | Works per step |
 | Answer handling: attempts, double-tap guard, drafts in the browser, photos | `apps/learning/answers.py`, `static/js/app.js` | Per step, with steps revealed one at a time; vector board left out |
 | AI grading, AI usage and limits | `apps/ai/grading.py`, `usage.py`, `models.py` | Grade per step and adapt the API calls and usage accounting to OpenAI |
-| Section assistant with streaming | `apps/ai/assistant.py`, the panel's JS and templates | Adapt streaming to the Responses API and share the transport with the general assistant |
+| Section assistant with streaming (planned for Step 5) | `apps/ai/assistant.py`, the panel's JS and templates in the sibling project | Adapt streaming to the Responses API and share the transport with the general assistant |
 | Problem tiles and «Предыдущее» / «Следующее» navigation | the exam screen (`exam_work.html`, its CSS) | Per section, with the exercises' statuses; exam logic left out |
 | Accounts: login form with the lockout | `apps/accounts/` | Username instead of email |
 
 Not copied: the roadmap, skills and levels, the exam and its results, «Итоги по навыкам», the vector board, part locks and intros, the teacher view.
 
 ## Version 1 scope
+
+This table describes the pilot target. See the [handoff](#handoff) for what runs today.
 
 | In version 1 | Later |
 | --- | --- |
@@ -350,11 +386,11 @@ Not copied: the roadmap, skills and levels, the exam and its results, «Итог
 
 1. ✅ Project setup: git, uv, Django, PostgreSQL in Docker, the design kit, KaTeX and HTMX, the style guide page, accounts with the lockout, `create_students`; the materials moved to `course materials/`.
 2. ✅ Content: convert the LaTeX into `content/` (the examples/exercises split approved by the user first; TikZ figures as SVG); the data model, `import_content`, the read-only admin.
-3. ✅ Student screens with a shared introduction, grouped definitions, a general assistant preview, responsive theory and practice panes, bookmarkable exercises, section progress and page views. Exercises show the statement and first prompt.
-4. **Answering exercises (ready for review).** Add answer fields with live previews, reveal steps one at a time, check structured answers automatically and grade free-form answers and photos with AI. Show and enforce three attempts per step. Automatically reveal the solution after three unsuccessful attempts and require confirmation of understanding. Record attempts, reveals, confirmations and AI usage, enforce limits and update exercise and section completion.
-5. The section assistant: panel, streaming, hint-only behaviour, limits.
-6. The general assistant on the main screen.
-7. `export_data`, `seed_demo`, the README for deployment; polish at 375px; a test run with a few people.
+3. ✅ Student screens with a shared introduction, grouped definitions, a general assistant preview, responsive theory and practice panes, bookmarkable exercises, section progress and page views.
+4. ✅ **Answering exercises.** Implemented local and AI grading, live previews, step-by-step attempts, solution confirmation, progress, spending limits and study records. See the [deferred finding](#deferred-review-finding).
+5. **Next up for planning — section assistant.** Add a responsive panel to materials, streamed hints, per-section history, isolation, limits and usage accounting.
+6. **General assistant.** Activate the home composer with its own conversation and longread-only context.
+7. **Pilot preparation.** Implement `export_data` and `seed_demo`, finish deployment instructions, verify layouts at 375px and run a small trial before the full cohort.
 
 ## Repository
 

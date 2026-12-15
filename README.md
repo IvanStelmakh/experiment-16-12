@@ -1,28 +1,45 @@
 # Education Format Experiment
 
-About 30 students study the longread «Векторные пространства» on this platform, with step-by-step exercises and two AI assistants, while a control group takes the same topic as a lecture; the groups are compared outside the platform. Django + HTMX + PostgreSQL, OpenAI through the Responses API.
+Students read «Векторные пространства» and practise with step-by-step exercises. The pilot compares about 30 students using this format with a lecture group. The course team evaluates the two groups outside the app.
 
-- `SPEC.md`: the specification and the build order.
-- `CLAUDE.md`: working rules and commands.
-- `content/`: the longread and its exercises (source of truth, imported into the database; from step 2).
-- `course materials/`: the LaTeX source and PDF the content is made from (reference only).
+**Steps 1–4 are implemented.** Django, HTMX and PostgreSQL serve the reader and track progress. Structured answers are checked locally. OpenAI grades free-form answers and photos when configured. The section assistant is next for planning. The home assistant is a disabled preview until Step 6.
+
+| Start here | What you will find |
+| --- | --- |
+| [Project handoff](SPEC.md#handoff) | Verified baseline, decisions, deferred Section 3 issue and next work |
+| [AGENTS.md](AGENTS.md) | Working rules, code map and verification instructions for a fresh chat |
+| [Specification](SPEC.md) | Student experience, exercise formats, study records and build order |
+| [Course Markdown](content/) | Editable source for the database. The [original LaTeX and PDF](course%20materials/) are read-only references. |
 
 ## Local setup
 
-Requirements: [uv](https://docs.astral.sh/uv/) and Docker (Docker Desktop on macOS).
+Install [uv](https://docs.astral.sh/uv/) and Docker. Start Docker Desktop on macOS. Run commands from the repository root.
+
+**First setup only.** Create the local configuration without overwriting an existing file. Set a private `SECRET_KEY` in `.env`. Set `OPENAI_API_KEY` there only if you want to test real free-form grading. Keep the key out of chat and source control.
 
 ```bash
-cp .env.example .env              # then set SECRET_KEY (and OPENAI_API_KEY for the AI features)
-uv sync                           # creates .venv with Python 3.12 and all dependencies
-docker compose up -d --wait       # PostgreSQL 17 on localhost:5434
+cp -n .env.example .env
+uv sync --locked
+```
+
+**Start the app.** Compose runs PostgreSQL 17 on `127.0.0.1:5434`. Django runs on the host. On a new setup, create a [student account](#student-accounts) after migrating. On a returning checkout, check [server health](http://127.0.0.1:8010/healthz/) before starting a second server. Apply migrations after schema changes and import again after editing Markdown.
+
+```bash
+docker compose up -d --wait
 uv run python manage.py migrate
 uv run python manage.py import_content content/
-uv run python manage.py createsuperuser   # your admin account (Django admin at /admin/)
-uv run python manage.py create_students 3 # a few student accounts to try it
 uv run python manage.py runserver 8010
 ```
 
-Open http://127.0.0.1:8010/. The style guide is at `/styleguide/` (staff only).
+Open the [home page](http://127.0.0.1:8010/) through Django. Opening a template directly shows its source. Use a student login to submit answers. An optional staff account created with `uv run python manage.py createsuperuser` can preview exercises, use the [style guide](http://127.0.0.1:8010/styleguide/) and manage accounts in [Django admin](http://127.0.0.1:8010/admin/).
+
+## Browser smoke checks
+
+1. On a fresh account, read «Контекст» and «Задача лонгрида». Select «Понятно» and reopen the text from «О лонгриде». Expand «Векторы» → «Аксиомы операций над векторами» in the glossary. All eight properties should appear without moving the other topic columns.
+2. Follow a [direct exercise link](http://127.0.0.1:8010/materials/1/exercises/2/). On a first visit, read the lesson and select «Перейти к упражнениям». Exercise 2 should open. Switch exercises and use Back. The theory should stay in place.
+3. Check at 375px, tablet width and 1024px or wider. Phones use a drawer, tablets start with the sidebar open and desktop shows both panes. On narrow screens each tab remembers its reading position.
+4. On a test account, try three **different** incorrect answers to a numeric question. The solution should appear automatically on the third try. «Решение понятно» should unlock the next part. Reload to check progress. These submissions are saved.
+5. Type a fraction or a proof using `$…$`. The preview should stay visible during edits, and a verdict should appear without moving the page. A real free-form submission can incur OpenAI charges. The automated suite uses mocked responses.
 
 ## Trying the exercises
 
@@ -32,9 +49,9 @@ The [Section 1 file](content/problems/1.md), exercise buttons and links use the 
 
 1. [Properties of operations](http://127.0.0.1:8010/materials/1/exercises/1/) has four parts. The third pairs equations with property numbers and shows a table of names after success or a solution reveal.
 2. [Shifted addition](http://127.0.0.1:8010/materials/1/exercises/2/) begins with two calculations and a Да/Нет question graded together. The fourth part asks for a distributivity counterexample in five fields.
-3. [Arithmetic mean](http://127.0.0.1:8010/materials/1/exercises/3/) starts with two numeric examples. AI grades explanations in parts 2, 4 and 6. Students can copy ⊕ beside the answer field. The server checks a counterexample in part 3 and two numbers in part 5. The conclusion appears when part 5 is complete.
+3. [Arithmetic mean](http://127.0.0.1:8010/materials/1/exercises/3/) starts with two numeric examples. AI grades explanations in parts 2, 4 and 6. Part 2 requires a justified equation connecting `x ⊕ y` and `y ⊕ x`. Students can copy ⊕ or type `[+]`. The server checks a counterexample in part 3 and two numbers in part 5. The conclusion appears when part 5 is complete.
 
-[Section 2](http://127.0.0.1:8010/materials/2/exercises/1/) also accepts text, formulas and photos. Enter a proof with `$…$` to preview the math. Set `OPENAI_API_KEY` in the local `.env` and restart the server to grade proofs. The automated tests mock the client.
+[Section 2](http://127.0.0.1:8010/materials/2/exercises/1/) asks for four componentwise proofs of axioms 2, 5, 6 and 8. The numbers match the lesson and the home glossary. [Section 3](http://127.0.0.1:8010/materials/3/) has six vector-space exercises and one [deferred issue with revealed solutions](SPEC.md#deferred-review-finding). Restart the server after changing the local grading configuration.
 
 Each step allows three graded attempts. Incorrect and partially correct answers use one attempt each. A repeated answer within 30 seconds counts once. Invalid input and unavailable grading leave the counter unchanged. After the third unsuccessful attempt, the solution appears automatically. «Решение понятно» confirms understanding and unlocks the next step. A correct third answer still counts as independent work.
 
@@ -42,13 +59,17 @@ The browser saves drafts per student and step, excluding photos. Submitted work,
 
 ## Student accounts
 
-`create_students N` creates `student01` … `studentNN` (N up to 99, so logins always have two digits) with random 8-character passwords, without characters that are easy to confuse (0/O, 1/l/I), and prints the new ones as CSV once all of them are created (a failed run creates none):
+`student01` is the usual test login on the existing local setup. The owner keeps development credentials in an ignored `dev-logins.csv`. Do not overwrite that file. For a fresh database, run the following in a second terminal after migrations. The example creates three test accounts, restricts access to the output file and refuses to overwrite an existing one.
 
 ```bash
-uv run python manage.py create_students 30 > students.csv
+(
+  umask 077
+  set -C
+  uv run python manage.py create_students 3 > "$HOME/experiment-16-12-logins.csv"
+)
 ```
 
-Hand the logins and passwords out and keep the file safe: passwords are not stored in clear anywhere and are printed only once. Running the command again with a larger N adds the missing accounts and leaves the existing ones alone. A forgotten password is reset in the Django admin. Students are identified by login only; no names or emails are stored.
+`create_students N` creates missing logins from `student01` through `studentNN`, up to 99. Use `30` for the planned cohort on its own database. The command generates random eight-character passwords and prints a CSV only for new accounts, after the transaction succeeds. Keep the file private and outside the build directory. Use a new filename for later batches. Existing passwords cannot be recovered from Django. Reset forgotten ones in the admin. Identify students by login alone.
 
 After ten failed logins for one login from one address, logging in to it from that address is refused for 15 minutes. Behind the reverse proxy the address is the last entry of `X-Forwarded-For` (`TRUST_PROXY_HEADERS`).
 
@@ -56,15 +77,17 @@ After ten failed logins for one login from one address, logging in to it from th
 
 | Task | Command |
 | --- | --- |
-| Tests | `uv run pytest` |
-| Tests including reader navigation, answering and solution confirmation (requires Chrome) | `uv run --with playwright pytest` |
+| System and model checks | `uv run python manage.py check` and `uv run python manage.py makemigrations --check --dry-run` |
+| Tests without the optional browser dependency | `uv run pytest` |
+| Full suite including reader navigation, answering and solution confirmation (requires Chrome) | `uv run --with playwright pytest` |
+| Check lint and formatting | `uv run ruff check . && uv run ruff format --check .` |
 | Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
 | Migrations | `uv run python manage.py makemigrations` then `uv run python manage.py migrate` |
-| Student accounts | `uv run python manage.py create_students 30` |
+| Refresh course content | `uv run python manage.py import_content content/` |
 
 ## Environment variables
 
-All configuration comes from environment variables (a local `.env` is read if present). `.env.example` lists them with comments.
+All configuration comes from environment variables. Django reads a local `.env` if present. See [.env.example](.env.example) for development values. The defaults below describe the checked-in configuration. Verify model access and prices for the intended environment before enabling real calls.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -77,14 +100,14 @@ All configuration comes from environment variables (a local `.env` is read if pr
 | `POSTGRES_PORT` | `5434` | Docker Compose: host port for PostgreSQL (bound to 127.0.0.1 only) |
 | `TIME_ZONE` | `Europe/Moscow` | Time zone |
 | `LOG_LEVEL` | `INFO` | Root log level |
-| `OPENAI_API_KEY` | (empty) | OpenAI API key for the assistants and grading |
-| `ASSISTANT_MODEL` | `gpt-6.1-terra` | Model of both assistants |
+| `OPENAI_API_KEY` | (empty) | Enables free-form grading when model rates and budget are configured |
+| `ASSISTANT_MODEL` | `gpt-6.1-terra` | Reserved for Steps 5 and 6 |
 | `GRADER_MODEL` | `gpt-6.1-terra` | Model that grades free-form answers |
-| `GRADER_RATES_USD` | Built-in [GPT-6.1 Terra rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | Four comma-separated USD prices per million tokens for input, cache reads, cache writes and output. Set all four for another model. Grading stays disabled without known prices. |
-| `ASSISTANT_DAILY_MESSAGES` | `100` | Assistant messages per student per day (both assistants) |
+| `GRADER_RATES_USD` | [Built-in rates](apps/ai/usage.py) | Four comma-separated USD prices per million tokens for input, cache reads, cache writes and output. Set all four for another model. Grading stays disabled without known prices. |
+| `ASSISTANT_DAILY_MESSAGES` | `100` | Planned combined limit for both assistants per student per day |
 | `GRADING_DAILY_LIMIT` | `60` | Free-form answers graded per student per day |
 | `AI_MONTHLY_BUDGET_USD` | `50` | Spending cap for all AI calls per month, USD |
-| `SEED_PASSWORD` | (empty) | Password of the demo accounts (step 7); `demo` when empty and `DEBUG=true` |
+| `SEED_PASSWORD` | (empty) | Reserved for demo seeding in Step 7 |
 | `SECURE_SSL_REDIRECT` | `false` | Redirect HTTP to HTTPS |
 | `TRUST_PROXY_HEADERS` | `true` | Trust `X-Forwarded-Proto` and `X-Forwarded-For` from the reverse proxy (HTTPS, and the client address for the login lockout); `false` when nothing sits in front |
 | `SECURE_HSTS_SECONDS` | `0` | HSTS max-age; 0 disables it |
@@ -96,7 +119,9 @@ All configuration comes from environment variables (a local `.env` is read if pr
 
 ## Deployment
 
-The `Dockerfile` builds the production image (uv, gunicorn with threaded workers, WhiteNoise for static files). On every deploy run `python manage.py migrate` as a release step (and, from step 2, `python manage.py import_content content/`). Create the admin once with `python manage.py createsuperuser`, then the students with `create_students`. `/healthz/` answers `ok` for the server's health check.
+The [Dockerfile](Dockerfile) builds the production image with Gunicorn and WhiteNoise. Use a clean build context. The image copies the working directory, and [.dockerignore](.dockerignore) currently excludes `.env` but omits the login CSV patterns in [.gitignore](.gitignore). Keep local credentials and study exports outside the build context.
+
+On each deploy run `python manage.py migrate` followed by `python manage.py import_content content/` inside the image. Its virtual environment is already on `PATH`. Provision accounts once. The health endpoint `/healthz/` returns `ok`. The course owner handles deployment. The `seed_demo` and `export_data` commands are planned for Step 7.
 
 ## Third-party assets
 
