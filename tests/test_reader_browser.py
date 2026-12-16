@@ -12,7 +12,7 @@ from django.db.models import Q
 
 from apps.ai import context
 from apps.content.models import ProblemStep, Section
-from apps.learning.models import SectionProgress
+from apps.learning.models import Attempt, SectionProgress
 
 playwright = pytest.importorskip("playwright.sync_api")
 
@@ -62,6 +62,9 @@ def phone(live_server, student_client, student, request):
         ProblemStep.objects.filter(
             problem__section__number=3, problem__number__in=[1, 2], number=1
         ).update(answer_type="free_form", number_labels=[], choice_options=[])
+    if getattr(request, "param", None) == "legacy_choice":
+        step = ProblemStep.objects.get(problem__section__number=2, problem__number=1, number=1)
+        Attempt.objects.create(student=student, step=step, number=1, selected=[0], verdict="wrong")
     cookie = student_client.cookies[settings.SESSION_COOKIE_NAME]
     with playwright.sync_playwright() as driver:
         webkit = getattr(request, "param", None) == "webkit"
@@ -84,14 +87,29 @@ def phone(live_server, student_client, student, request):
 
 
 @pytest.mark.parametrize("phone", ["new"], indirect=True)
-@pytest.mark.parametrize("width", [375, 820, 1024, 1280, 1440, 1920, 2560])
-def test_reading_before_practice(phone, tmp_path, width):
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [
+        (375, 850),
+        (667, 375),
+        (812, 375),
+        (820, 850),
+        (1024, 850),
+        (1280, 850),
+        (1440, 850),
+        (1920, 850),
+        (2560, 850),
+    ],
+)
+def test_reading_before_practice(phone, tmp_path, width, height):
     errors = []
     phone.on("pageerror", lambda exc: errors.append(str(exc)))
-    phone.set_viewport_size({"width": width, "height": 850})
+    phone.set_viewport_size({"width": width, "height": height})
 
     def header_positions():
         phone.evaluate("document.fonts.ready")
+        header = phone.locator(".site-header__inner").bounding_box()
+        assert header["height"] == (48 if height <= 480 else 72)
         return phone.locator(
             ".site-header__logo, .site-header .nav a, .site-header__actions"
         ).evaluate_all("items => items.map(el => [el.offsetLeft, el.offsetTop, el.offsetWidth])")
@@ -216,6 +234,47 @@ def test_section_one_properties_and_new_addition(phone, width, tmp_path):
     playwright.expect(practice.locator("h3")).to_have_text("Упражнение 3")
     playwright.expect(practice.locator(".step-meta")).to_contain_text("Пункт 1 из 6")
     assert not errors
+
+
+@pytest.mark.parametrize("phone", ["chrome", "webkit"], indirect=True)
+def test_review_correct_part_while_working_on_the_next(phone, tmp_path):
+    expect = playwright.expect
+    phone.goto("/materials/1/exercises/2/")
+    practice = phone.locator("#practice .pane-scroll")
+    form = practice.locator(".answer-form")
+    button = form.get_by_role("button", name="Проверить")
+    reviews = practice.locator(".solution-review")
+    expect(reviews).to_have_count(0)
+    form.locator("[name=value_1]").fill("11")
+    form.locator("[name=value_2]").fill("11")
+    form.get_by_role("radio", name="Нет").check()
+    submit_in_place(phone, button)
+    expect(reviews).to_have_count(1)
+    first = reviews.first
+    explanation = first.locator(".prose")
+    expect(explanation).to_be_hidden()
+    field = form.locator("[name=answer]")
+    field.fill("-1")
+    first.locator("summary").click()
+    expect(explanation).to_contain_text("Мы проверили только одну тройку")
+    expect(explanation.locator(".katex").first).to_be_visible()
+    for width in (375, 820, 1024, 1440):
+        phone.set_viewport_size({"width": width, "height": 800})
+        first.scroll_into_view_if_needed()
+        assert practice.evaluate("pane => pane.scrollWidth === pane.clientWidth")
+        expect(field).to_have_value("-1")
+        phone.screenshot(path=tmp_path / f"review-{width}.png")
+    submit_in_place(phone, button)
+    expect(reviews).to_have_count(2)
+    assert phone.evaluate("document.documentElement.scrollHeight === innerHeight")
+    expect(explanation).to_be_visible()
+    expect(reviews.last.locator(".prose")).to_be_hidden()
+    expect(practice.locator(".solution, .katex-error")).to_have_count(0)
+    first.locator("summary").press("Enter")
+    expect(explanation).to_be_hidden()
+    phone.reload()
+    expect(reviews).to_have_count(2)
+    expect(practice.locator(".attempt-count")).to_contain_text("1 из 1")
 
 
 @pytest.mark.parametrize("navigation", ["tab", "back"])
@@ -457,6 +516,119 @@ def test_mean_exercise_in_reader(phone, settings, tmp_path, width):
     assert not errors
 
 
+@pytest.mark.parametrize("phone", ["legacy_choice"], indirect=True)
+@pytest.mark.parametrize("width", [375, 820, 1024, 1440])
+def test_legacy_solution_loads_with_the_visible_pane(phone, width):
+    expect = playwright.expect
+    phone.set_viewport_size({"width": width, "height": 850})
+    views = []
+    phone.on("request", lambda r: views.append(r.post_data) if r.url.endswith("/views/") else None)
+    phone.goto("/materials/2/")
+    if width < 1024:
+        expect(phone.locator("#practice .solution")).to_have_count(0)
+        assert not views
+        phone.locator('.reader-tabs [data-show="practice"]').click()
+    expect(phone.locator("#practice .solution")).to_be_visible()
+    assert len(views) == 1 and "problem=1" in views[0]
+    assert f"automatic={int(width >= 1024)}" in views[0]
+    assert phone.url.endswith("/materials/2/" if width >= 1024 else "/materials/2/exercises/1/")
+    expect(phone.locator(".choice-review .option-correct")).to_be_visible()
+    expect(phone.locator("#practice .exercise-step")).to_have_count(1)
+    phone.get_by_role("button", name="Решение понятно").click()
+    expect(phone.locator("#practice .exercise-step")).to_have_count(2)
+    expect(phone.locator(".solution-confirmed")).to_be_visible()
+
+
+def test_choice_review_survives_stale_tab_and_reload(phone):
+    expect = playwright.expect
+    phone.goto("/materials/2/exercises/1/")
+    other = phone.context.new_page()
+    other.goto(phone.url)
+    phone.locator(".answer-form input[type=radio]").first.check()
+    expect(phone.locator(".attempt-meter i")).to_have_count(1)
+    submit_in_place(phone, phone.get_by_role("button", name="Проверить"))
+    other.locator(".answer-form input[type=radio]").nth(2).check()
+    other.get_by_role("button", name="Проверить").click()
+    for tab in [phone, other]:
+        expect(tab.locator(".solution")).to_be_visible()
+        expect(tab.locator(".exercise-step")).to_have_count(1)
+        expect(tab.locator(".answer-form")).to_have_count(0)
+        options = tab.locator(".choice-review li")
+        expect(options).to_have_count(4)
+        expect(options.first).to_contain_text("Твой выбор · неверно")
+        expect(options.nth(2)).to_contain_text("Верный ответ")
+    other.close()
+    phone.get_by_role("button", name="Решение понятно").click()
+    expect(phone.locator(".attempt-count")).to_contain_text("1 из 3")
+    form = phone.locator(".answer-form")
+    boxes = form.locator("input[type=checkbox]")
+    for index in range(3):
+        boxes.nth(index).check()
+        form.get_by_role("button", name="Проверить").click()
+        if index < 2:
+            expect(phone.locator(".attempt-count")).to_contain_text(f"{index + 2} из 3")
+            expect(phone.locator(".choice-review")).to_have_count(1)
+    expect(phone.locator(".choice-review")).to_have_count(2)
+    phone.reload()
+    review = phone.locator(".choice-review").last
+    expect(review.locator("li")).to_have_count(6)
+    expect(review.get_by_text("Твой выбор · неверно")).to_have_count(2)
+    expect(review.get_by_text("Твой выбор · верно")).to_have_count(1)
+    expect(review.get_by_text("Верный ответ")).to_have_count(2)
+    expect(review.locator("input")).to_have_count(0)
+    expect(phone.locator(".answer-form")).to_have_count(0)
+
+
+@pytest.mark.parametrize("phone", ["chrome", "webkit"], indirect=True)
+def test_verification_plan_in_reader(phone, tmp_path):
+    expect = playwright.expect
+    phone.goto("/materials/3/exercises/1/")
+    pane = phone.locator("#practice .pane-scroll")
+    form = pane.locator(".answer-form")
+    check = form.get_by_role("button", name="Проверить")
+    expect(pane.locator(".verification-plan")).to_have_count(0)
+    expect(pane.locator(".exercise-step")).to_contain_text("Вычисли три выражения")
+    for number, value in enumerate(["12", "12", "0"], 1):
+        form.locator(f"[name=value_{number}]").fill(value)
+    submit_in_place(phone, check)
+    second = pane.locator(".exercise-step").nth(1).locator(".verification")
+    heading = second.locator("h4")
+    summary = second.locator("summary")
+    body = second.locator(".verification-body")
+    expect(summary).to_contain_text("Множество и операции")
+    expect(second.locator(":scope > .prose")).to_contain_text("Может ли результат")
+    expect(body).to_be_hidden()
+    expect(second.locator("table")).to_have_count(0)
+    phone.evaluate("document.fonts.ready")
+    for width in (375, 820, 1024, 1440):
+        phone.set_viewport_size({"width": width, "height": 900})
+        second.evaluate("el => el.scrollIntoView({block: 'center'})")
+        title_box, control = heading.bounding_box(), summary.bounding_box()
+        if width == 375:
+            assert control["y"] >= title_box["y"] + title_box["height"] - 1
+        if width == 1440:
+            assert control["x"] >= title_box["x"] + title_box["width"]
+        second.screenshot(path=tmp_path / f"plan-{width}.png")
+        summary.click()
+        expect(body).to_be_visible()
+        expect(body.locator("li")).to_have_count(3)
+        expect(body.locator('[aria-current="step"] .katex')).to_be_visible()
+        assert abs(body.bounding_box()["width"] - second.bounding_box()["width"]) < 1
+        assert pane.evaluate("el => el.scrollWidth === el.clientWidth")
+        second.screenshot(path=tmp_path / f"plan-open-{width}.png")
+        summary.press("Enter")
+        expect(body).to_be_hidden()
+    form.locator("[name=choice]").nth(3).check()
+    summary.press("Space")
+    expect(form.locator("[name=choice]").nth(3)).to_be_checked()
+    submit_in_place(phone, check)
+    expect(body).to_be_visible()
+    expect(pane.locator(".verification-plan")).to_have_count(2)
+    expect(pane.locator(".verification-plan").last.locator("summary")).to_contain_text("Шаг 2")
+    expect(pane.locator(".verification-body").last).to_be_hidden()
+    expect(pane.locator(".katex-error")).to_have_count(0)
+
+
 @pytest.mark.parametrize("phone", ["chrome", "webkit"], indirect=True)
 def test_exercise_math_layout(phone, tmp_path):
     phone.goto("/materials/2/exercises/1/")
@@ -470,12 +642,23 @@ def test_exercise_math_layout(phone, tmp_path):
             assert labels.evaluate_all("""items => items.every(el =>
                 el.clientWidth > 0 && el.scrollWidth === el.clientWidth &&
                 el.scrollHeight === el.clientHeight)""")
+            if step > 1:
+                reviews = phone.locator(".choice-review")
+                playwright.expect(reviews).to_have_count(step - 1)
+                assert reviews.evaluate_all("""lists => lists.every(list =>
+                    list.scrollWidth === list.clientWidth && !list.querySelector('input'))""")
         options.screenshot(path=tmp_path / f"choices-{step}.png")
         if step < 3:
             for index in [2] if step == 1 else [1, 3, 5]:
                 options.locator("input").nth(index).check()
             phone.get_by_role("button", name="Проверить").click()
             playwright.expect(phone.locator(".grade--correct")).to_have_count(step)
+            review = phone.locator(".choice-review").last
+            playwright.expect(review.locator("li")).to_have_count(count)
+            playwright.expect(review.locator(".katex")).to_have_count(count)
+            playwright.expect(review.locator(".option-correct")).to_have_count(
+                1 if step == 1 else 3
+            )
 
     phone.goto("/materials/1/exercises/3/")
     formula = phone.locator("#practice .katex-display").first
@@ -520,6 +703,12 @@ def test_only_wide_inline_math_scrolls(phone):
 def test_preview_stays_in_place_while_typing_and_waiting(phone):
     phone.goto("/materials/2/exercises/2/")
     field = phone.locator(".answer-form textarea")
+    phone.evaluate("document.fonts.ready")
+    for width in (320, 375):
+        phone.set_viewport_size({"width": width, "height": 600})
+        assert field.evaluate(
+            "el => el.matches(':placeholder-shown') && el.scrollHeight <= el.clientHeight"
+        )
     preview = phone.locator(".answer-preview")
     submit = phone.get_by_role("button", name="Проверить")
     field.fill("Ответ $x$.")

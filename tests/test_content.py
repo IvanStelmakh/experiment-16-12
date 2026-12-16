@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 from sympy import Rational
 
 from apps.content.models import Definition, Intro, Problem, ProblemStep, Section
@@ -55,6 +56,57 @@ def test_splitting_section_one_preserves_attempts_and_reveals(student):
     assert list(section.problems.get(number=2).steps.values_list("pk", flat=True)) == current
 
 
+def test_matrix_migration_preserves_progress_on_the_original_questions(student, student_client):
+    section = Section.objects.create(number=3, order=3)
+    problem = section.problems.create(number=3, order=3)
+    legacy = [
+        ("Вычисление матрицы", "numbers"),
+        ("Нейтральный элемент", "choice"),
+        ("Противоположный элемент", "numbers"),
+        ("От матрицы к вектору", "free_form"),
+        ("Перенос свойств", "free_form"),
+    ]
+    original = [
+        problem.steps.create(number=number, title=title, answer_type=kind)
+        for number, (title, kind) in enumerate(legacy, 1)
+    ]
+    for step in original:
+        Attempt.objects.create(
+            student=student,
+            step=step,
+            number=1,
+            selected=[2] if step.number == 2 else [],
+            verdict="wrong" if step.number == 3 else "correct",
+        )
+    reveal = SolutionView.objects.create(
+        student=student, step=original[2], confirmed_at=timezone.now()
+    )
+    progress = SectionProgress.objects.create(
+        student=student, section=section, practice_started=True, finished_at=timezone.now()
+    )
+    migration = import_module("apps.content.migrations.0006_align_matrix_steps")
+    migration.align_matrix_steps(apps, None)
+    call_command("import_content", settings.CONTENT_DIR)
+    first, inserted, neutral, opposite, addition, final = problem.steps.all()
+    assert [first, neutral, opposite, addition] == original[:4]
+    assert not inserted.attempt_set.exists() and not final.attempt_set.exists()
+    assert neutral.attempt_set.get().selected == neutral.correct_indices == [2]
+    assert opposite.solutionview_set.get() == reveal
+    retired = Attempt.objects.get(step=original[4]).step
+    assert retired.retired_at and retired.number == 6 and final.pk != retired.pk
+    assert Attempt.objects.count() == 5
+    progress.refresh_from_db()
+    assert progress.practice_started and progress.finished_at is None
+    html = student_client.get("/materials/3/exercises/3/").content.decode()
+    assert f'data-step="{inserted.pk}"' in html and f'data-step="{neutral.pk}"' not in html
+
+    # Already updated databases must keep the six active steps on a repeat run.
+    current = list(problem.steps.values_list("pk", "number"))
+    migration.align_matrix_steps(apps, None)
+    call_command("import_content", settings.CONTENT_DIR)
+    assert list(problem.steps.values_list("pk", "number")) == current
+
+
 @pytest.mark.django_db
 def test_import_real_content_and_insert_problem(tmp_path):
     folder = tmp_path / "content"
@@ -71,7 +123,13 @@ def test_import_real_content_and_insert_problem(tmp_path):
     quiz, proofs = Problem.objects.filter(section__number=2)
     assert [quiz.number, proofs.number] == [1, 2]
     assert quiz.steps.first().answer_type == "choice"
-    assert proofs.steps.first().answer_type == "free_form"
+    for step, axiom in zip(proofs.steps.all(), (2, 8), strict=True):
+        assert step.answer_type == "free_form"
+        assert f"аксиома {axiom}" in step.grading_criteria
+        for verdict in ("correct", "partial", "wrong"):
+            assert verdict in step.grading_criteria
+        assert step.grading_criteria not in step.prompt
+        assert step.grading_criteria not in step.solution
     properties, shifted, mean = Problem.objects.filter(section__number=1)
     assert [properties.number, shifted.number, mean.number] == [1, 2, 3]
     assert [properties.order, shifted.order, mean.order] == [1, 2, 3]

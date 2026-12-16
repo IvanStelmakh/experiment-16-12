@@ -17,7 +17,7 @@ from django.utils import timezone
 from openai import OpenAIError
 
 from apps.accounts.models import User
-from apps.ai import usage
+from apps.ai import context, usage
 from apps.ai.models import AIUsage, GradingReservation
 from apps.content.importing import replace_content
 from apps.content.models import Intro, Problem, ProblemStep, Section
@@ -25,6 +25,9 @@ from apps.content.parsing import read_content
 from apps.learning.models import Attempt, PageView, SectionProgress, SolutionView
 
 HX = {"HX-Request": "true", "HX-Target": "practice"}
+ASSISTED_MESSAGE = (
+    "Некоторые пункты решить не удалось. Убедись, что теперь ты понимаешь как их сделать"
+)
 
 
 @pytest.fixture
@@ -89,6 +92,7 @@ def test_server_enforces_turns_and_unlocks_only_after_confirmation(student_clien
     html = send(client, first, 3, answer="3")
     for result in [html, client.get("/materials/1/").content.decode()]:
         assert "PRIVATE_SOLUTION" in result and "41+1" in result
+        assert "Разбор решения" not in result
         assert "Решение понятно" in result and "FUTURE_PROMPT" not in result
         assert "Проверить" not in result and 'data-status="started"' in result
     assert SolutionView.objects.get().confirmed_at is None
@@ -104,7 +108,9 @@ def test_server_enforces_turns_and_unlocks_only_after_confirmation(student_clien
     assert SolutionView.objects.get().confirmed_at == time
     assert not SectionProgress.objects.get().finished_at
     result = send(client, second, 1, answer="12")
-    assert 'data-status="assisted"' in result and "Упражнение пройдено с решением" in result
+    assert 'data-status="assisted"' in result and ASSISTED_MESSAGE in result
+    assert result.count("Разбор решения") == 1 and "SECOND_SOLUTION" in result
+    assert result.count("PRIVATE_SOLUTION") == 1
     assert "С решением —" not in result
     assert SectionProgress.objects.get().finished_at
     assert "Пройдено разделов: 1 из 1" in client.get("/").content.decode()
@@ -125,14 +131,50 @@ def test_third_correct_still_independent_and_requires_all_problems(student_clien
     single = extra.steps.create(number=0, answer_type="number", reference_answer="4")
     for turn, answer in enumerate(["1", "3", "42"], 1):
         html = send(student_client, first, turn, answer=answer)
-    assert "FUTURE_PROMPT" in html and "PRIVATE_SOLUTION" not in html
+    assert "FUTURE_PROMPT" in html and "PRIVATE_SOLUTION" in html
+    assert "Разбор решения" in html and "Решение понятно" not in html
+    assert "SECOND_SOLUTION" not in html
     assert not SolutionView.objects.exists()
-    send(student_client, second, 1, answer="12")
+    finished = send(student_client, second, 1, answer="12")
+    assert finished.count("Разбор решения") == 2
+    assert "Упражнение решено самостоятельно" in finished
+    assert ASSISTED_MESSAGE not in finished
     assert not SectionProgress.objects.get().finished_at
     html = send(student_client, single, 1, answer="4")
     assert html.count('data-status="solved"') == 2 and "Пункт 0" not in html
     assert "Самостоятельно —" not in html
+    assert "Разбор решения" not in html  # No authored solution for this single answer.
     assert SectionProgress.objects.get().finished_at
+
+
+@pytest.mark.parametrize("turn", [1, 2, 3])
+def test_correct_step_can_be_reviewed_without_assistance(student_client, exercise, grader, turn):
+    first, second = exercise.steps.all()
+    first.answer_type = "free_form"
+    first.grading_criteria = "PRIVATE_RUBRIC"
+    first.save()
+    url = reverse("exercise", args=[exercise.section.number, exercise.number])
+    for i in range(1, turn):
+        grader.return_value = graded("partial")
+        html = send(student_client, first, i, answer=f"Пробую вариант {i}")
+        assert "Разбор решения" not in html and "PRIVATE_SOLUTION" not in html
+    grader.return_value = graded("correct")
+    result = send(student_client, first, turn, answer="Моё доказательство")
+    for html in [
+        result,
+        student_client.get(url).content.decode(),
+        student_client.get(url, headers=HX).content.decode(),
+    ]:
+        assert "Моё доказательство" in html and "FUTURE_PROMPT" in html
+        assert html.count("Разбор решения") == html.count("PRIVATE_SOLUTION") == 1
+        assert "PRIVATE_RUBRIC" not in html and "SECOND_SOLUTION" not in html
+        assert "Решение понятно" not in html and confirm(first) not in html
+    assert grader.call_count == turn
+    assert Attempt.objects.count() == turn and not SolutionView.objects.exists()
+    assert not SectionProgress.objects.get().finished_at
+    result = send(student_client, second, 1, answer="12")
+    assert 'data-status="solved"' in result and SectionProgress.objects.get().finished_at
+    assert not SolutionView.objects.exists()
 
 
 def test_single_answer_waits_for_confirmation(student_client, exercise):
@@ -197,6 +239,122 @@ def test_local_checks(student_client, exercise, kind, reference, answer, verdict
     assert list(Attempt.objects.values_list("verdict", flat=True)) == ([verdict] if verdict else [])
 
 
+@pytest.fixture
+def single_choice(exercise):
+    step = exercise.steps.first()
+    step.answer_type = "choice"
+    step.reference_answer = ""
+    step.choice_options = [
+        {"text": "Вариант А", "correct": False},
+        {"text": "Вариант Б", "correct": True},
+        {"text": "Вариант В", "correct": False},
+    ]
+    step.save()
+    return step
+
+
+@pytest.mark.parametrize("solved", [True, False])
+def test_single_choice_closes_on_first_valid_answer(student_client, single_choice, solved):
+    step = single_choice
+    url = "/materials/1/exercises/7/"
+    for headers in ({}, HX):
+        start = student_client.get(url, headers=headers).content.decode()
+        assert start.count('type="radio"') == 3 and "Попытка 1 из 1" in start
+        assert "У тебя одна попытка" in start and "три попытки" not in start
+        assert "choice-review" not in start and "PRIVATE_SOLUTION" not in start
+    send(student_client, step, 2, choice=1)
+    for invalid in [[], ["0", "1"], ["1", "1"], ["3"]]:
+        assert "Выбери вариант" in send(student_client, step, 1, choice=invalid)
+    assert not Attempt.objects.exists() and not SolutionView.objects.exists()
+
+    choice = 1 if solved else 0
+    html = send(student_client, step, 1, choice=choice)
+    for result in [
+        html,
+        student_client.get(url).content.decode(),
+        send(student_client, step, 2, choice=1),
+    ]:
+        assert 'name="choice"' not in result and "PRIVATE_SOLUTION" in result
+        review = result.split('class="choice-review"')[1].split("</ul>")[0]
+        assert review.count("<li ") == 3 and review.count("Твой выбор") == 1
+        assert review.index("Вариант А") < review.index("Вариант Б") < review.index("Вариант В")
+        assert ("Твой выбор · верно" in review) == solved
+        assert ("Верный ответ" in review) != solved
+        assert ("Попытка использована" in result) != solved
+        assert ("Решение понятно" in result) != solved
+        assert ("Разбор решения" in result) == solved
+        assert ("FUTURE_PROMPT" in result) == solved
+    send(student_client, step, 1, choice=1 - choice)
+    assert Attempt.objects.get().selected == [choice]
+    if solved:
+        assert not SolutionView.objects.exists()
+    else:
+        reveal = SolutionView.objects.get()
+        assert reveal.confirmed_at is None
+        confirmed = student_client.post(confirm(step), headers=HX).content.decode()
+        assert "FUTURE_PROMPT" in confirmed and "Твой выбор · неверно" in confirmed
+        reveal.refresh_from_db()
+        assert reveal.confirmed_at >= reveal.created_at
+
+
+def test_existing_wrong_single_choice_reveals_on_return(student_client, student, single_choice):
+    step = single_choice
+    Attempt.objects.create(student=student, step=step, number=1, verdict="wrong", selected=[0])
+    with patch("apps.learning.views.render", side_effect=RuntimeError), pytest.raises(RuntimeError):
+        student_client.get("/materials/1/exercises/7/")
+    assert not SolutionView.objects.exists()
+    html = send(student_client, step, 2, choice=1)
+    assert "Решение понятно" in html and "FUTURE_PROMPT" not in html
+    assert Attempt.objects.get().selected == [0]
+    assert "FUTURE_PROMPT" in student_client.post(confirm(step), headers=HX).content.decode()
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+def test_legacy_reveal_waits_for_visible_practice(
+    student_client, student, single_choice, automatic
+):
+    step = single_choice
+    Attempt.objects.create(student=student, step=step, number=1, verdict="wrong", selected=[0])
+
+    def assistant_step():
+        material = context.section_material(student, step.problem.section, "7")
+        return material["exercises"][0]["steps"][0]
+
+    html = student_client.get("/materials/1/").content.decode()
+    assert "data-deferred-solution" in html
+    assert "PRIVATE_SOLUTION" not in html and "option-correct" not in html
+    assert "FUTURE_PROMPT" not in html and "Решение понятно" not in html
+    assert not SolutionView.objects.exists()
+    assert assistant_step()["status"] == "hint_only" and "solution" not in assistant_step()
+
+    endpoint = "/materials/1/views/"
+    data = {"problem": 7, "automatic": int(automatic)}
+    headers = {"HX-Request": "true"}
+    with patch("apps.learning.views.render", side_effect=RuntimeError), pytest.raises(RuntimeError):
+        student_client.post(endpoint, data, headers=headers)
+    assert not SolutionView.objects.exists()
+    assert PageView.objects.get().page == PageView.Page.THEORY
+
+    html = student_client.post(endpoint, data, headers=headers).content.decode()
+    assert "PRIVATE_SOLUTION" in html and "Решение понятно" in html
+    assert "FUTURE_PROMPT" not in html and "answer-form" not in html
+    assert PageView.objects.get(problem=step.problem).automatic == automatic
+    assert assistant_step()["status"] == "revealed"
+    reveal = SolutionView.objects.get()
+    assert reveal.step == step and reveal.confirmed_at is None
+    student_client.get("/materials/1/exercises/7/")
+    assert SolutionView.objects.get().created_at == reveal.created_at
+    assert "FUTURE_PROMPT" in student_client.post(confirm(step), headers=HX).content.decode()
+
+
+def test_plain_start_redirect_does_not_record_legacy_reveal(student_client, student, single_choice):
+    Attempt.objects.create(student=student, step=single_choice, number=1, verdict="wrong")
+    response = student_client.post("/materials/1/exercises/7/", {"action": "start"})
+    assert response.status_code == 302 and not SolutionView.objects.exists()
+    assert "PRIVATE_SOLUTION" in student_client.get(response.url).content.decode()
+    assert SolutionView.objects.get().step == single_choice
+
+
 def test_multiple_choice_and_repeat_after_timeout(student_client, exercise):
     step = exercise.steps.first()
     step.answer_type = "choice"
@@ -211,13 +369,18 @@ def test_multiple_choice_and_repeat_after_timeout(student_client, exercise):
     for invalid in [[], ["0", "4"], ["-1"], ["bad"]]:
         send(student_client, step, 1, choice=invalid)
     assert not Attempt.objects.exists()
-    send(student_client, step, 1, choice=["0", "1"])
+    html = send(student_client, step, 1, choice=["0", "1"])
+    assert "Попытка 2 из 3" in html and "choice-review" not in html
+    assert "option-correct" not in html and "PRIVATE_SOLUTION" not in html
     send(student_client, step, 2, choice=["1", "0"])
     assert Attempt.objects.count() == 1
     Attempt.objects.update(created_at=timezone.now() - timedelta(seconds=31))
     send(student_client, step, 2, choice=["1", "0"])
-    send(student_client, step, 3, choice=["2", "0"])
+    html = send(student_client, step, 3, choice=["2", "0"])
     assert Attempt.objects.get(number=3).verdict == "correct"
+    assert html.count("Твой выбор · верно") == 2 and 'type="checkbox"' not in html
+    assert "Второй" in html.split('class="choice-review"')[1].split("</ul>")[0]
+    assert not SolutionView.objects.exists()
 
 
 def test_preview_is_sanitised_and_has_no_side_effects(student_client):
@@ -245,11 +408,15 @@ def test_preview_is_sanitised_and_has_no_side_effects(student_client):
 
 def test_staff_and_anonymous_cannot_submit(client, admin_client_staff, student_client, exercise):
     step = exercise.steps.first()
+    resume = reverse("exercise", args=[exercise.section.number, exercise.number])
     for path in [endpoint(step, 1), confirm(step)]:
-        assert client.post(path).status_code == 302
+        response = client.post(path)
+        assert response.status_code == 302
+        assert response.url == f"{reverse('login')}?next={resume}"
         assert admin_client_staff.post(path).status_code == 404
         assert student_client.get(path).status_code == 405
     assert not Attempt.objects.exists()
+    assert not SolutionView.objects.exists()
 
 
 @pytest.fixture
@@ -489,6 +656,7 @@ def test_mean_exercise_progress_and_private_criteria(student_client, grader):
         html = student_client.get(url, headers=headers).content.decode()
         assert "Пункт 1 из 6" in html and html.count("data-number") == 2
         assert 'name="answer"' not in html
+        assert "Напиши решение здесь" not in html
         assert html.count("data-copy-symbol") == (0 if headers else 4)
         assert "Самостоятельно —" not in html and "С решением —" not in html
         assert "Докажи, что операция" not in html and "Сложи числа обычным способом" not in html
@@ -499,6 +667,9 @@ def test_mean_exercise_progress_and_private_criteria(student_client, grader):
     assert "Частично верно" in html and "Пункт 2 из 6" not in html
     html = send(student_client, warmup, 2, value_1="8", value_2="0,5")
     assert "Пункт 2 из 6" in html and "Скопировать знак ⊕" in html
+    for page in [html, student_client.get(url).content.decode()]:
+        assert 'placeholder="Напиши решение здесь.' in page and "Например, x^2 + y = 0" in page
+        assert "Для LaTeX используй $…$." in page
     assert "запиши равенство" in html and "[+]" in html
     assert "Попытка 1 из 3" in html and "Ставь partial" not in html
     assert r"x \oplus y = y \oplus x" not in html
@@ -546,7 +717,8 @@ def test_mean_exercise_progress_and_private_criteria(student_client, grader):
     assert html.index("одним и тем же") < html.index("Противоположный элемент")
     assert "Скопировать знак ⊕" in html
     html = send(student_client, opposite, 1, answer="Нет, так как нет нейтрального элемента.")
-    assert "Упражнение пройдено с решением" in html
+    assert ASSISTED_MESSAGE in html
+    assert ASSISTED_MESSAGE in student_client.get(url).content.decode()
     assert grader.call_count == 4
     task = json.loads(grader.call_args.kwargs["input"][0]["content"][0]["text"])
     assert task["grading_criteria"] == opposite.grading_criteria
@@ -636,6 +808,7 @@ def test_two_calculations_and_choice_share_one_turn(student_client):
     assert "Поле 2" in html and not Attempt.objects.exists()
     html = send(student_client, step, 1, value_1="11", value_2="11", choice=0)
     assert "Частично верно" in html and "Новый ноль" not in html
+    assert "Попытка 2 из 3" in html and "choice-review" not in html
     html = send(student_client, step, 2, value_1="11", value_2="10", choice=1)
     assert "Частично верно" in html and "Новый ноль" not in html
     for value in ("22/2", "5+6"):
@@ -644,6 +817,7 @@ def test_two_calculations_and_choice_share_one_turn(student_client):
         assert not SolutionView.objects.exists()
     html = send(student_client, step, 3, value_1="11", value_2="11", choice=1)
     assert "Новый ноль" in html and "Пункт 2 из 4" in html
+    assert "Твой выбор · верно" in html
     assert Attempt.objects.count() == 3 and Attempt.objects.last().selected == [1]
     assert not SolutionView.objects.exists() and not AIUsage.objects.exists()
 
@@ -689,7 +863,11 @@ def test_real_course_can_be_completed_with_mocked_grading(student_client, grader
                 send(student_client, step, 1, answer=step.reference_answer)
             else:
                 send(student_client, step, 1, answer="доказательство")
+        finished = student_client.get(url, headers=HX).content.decode()
+        assert finished.count("Разбор решения") == problem.steps.count()
+        assert "Решение понятно" not in finished
     student_client.get("/materials/4/")
+    assert not SolutionView.objects.exists()
     assert "Пройдено разделов: 3 из 3" in student_client.get("/").content.decode()
     assert student_client.get("/materials/").url == "/materials/1/"
     assert Attempt.objects.count() == ProblemStep.objects.count()

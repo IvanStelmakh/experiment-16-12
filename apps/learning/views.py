@@ -1,8 +1,10 @@
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import Exists, OuterRef
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -99,7 +101,7 @@ def introduction(request):
     return response
 
 
-def record_opening(student, section, problem):
+def record_opening(student, section, problem, *, automatic=False):
     if student.is_staff:
         return
     PageView.objects.create(
@@ -107,6 +109,7 @@ def record_opening(student, section, problem):
         section=section,
         problem=problem,
         page=PageView.Page.EXERCISE if problem else PageView.Page.THEORY,
+        automatic=automatic,
     )
 
 
@@ -134,7 +137,7 @@ def reader_context(student, section, problem_number, *, ready):
             position=index + 1,
             previous=problems[index - 1] if index else None,
             following=problems[index + 1] if index + 1 < len(problems) else None,
-            **practice_context(student, problems, selected),
+            **practice_context(student, problems, selected, exercise_open=context["exercise_open"]),
         )
 
     return context
@@ -149,7 +152,8 @@ def reader(request, section_number, problem_number=None):
     starting = request.method == "POST"
     if starting and (problem_number is None or request.POST.get("action") != "start"):
         raise Http404
-    ready = starting or practice_started(request.user, section)
+    # A plain start POST redirects. Only its destination renders the exercise.
+    ready = bool(request.htmx) if starting else practice_started(request.user, section)
     context = reader_context(request.user, section, problem_number, ready=ready)
     selected = context.get("problem")
     fragment = request.htmx and request.htmx.target == "practice"
@@ -178,13 +182,15 @@ def reader(request, section_number, problem_number=None):
     return render(request, "core/materials.html", context)
 
 
-@login_required
 @require_POST
 @never_cache
 def answer(request, problem_id, step_id, turn=None):
     if request.user.is_staff:
         raise Http404
     problem = get_object_or_404(Problem.objects.select_related("section"), pk=problem_id)
+    if not request.user.is_authenticated:
+        # Login resumes with a GET. Return to the exercise without replaying either POST.
+        return redirect_to_login(reverse("exercise", args=[problem.section.number, problem.number]))
     if not practice_started(request.user, problem.section):
         raise Http404
     error = ""
@@ -204,7 +210,8 @@ def answer(request, problem_id, step_id, turn=None):
         error = str(exc)
     except GradingUnavailableError:
         error = "Проверка развёрнутых ответов сейчас недоступна, попробуй позже."
-    return answer_response(request, problem, step_id, error)
+    with transaction.atomic():
+        return answer_response(request, problem, step_id, error)
 
 
 def answer_response(request, problem, step_id, error=""):
@@ -272,6 +279,8 @@ def answer_photo(request, attempt_id):
 
 @login_required
 @require_POST
+@never_cache
+@transaction.atomic
 def visible_pane(request, section_number):
     """Record a pane revealed by the viewport or a tab without another page GET."""
     section = get_object_or_404(Section, number=section_number)
@@ -286,12 +295,10 @@ def visible_pane(request, section_number):
         ):
             raise Http404
         problem = get_object_or_404(Problem, section=section, number=int(number))
-    if not request.user.is_staff:
-        PageView.objects.create(
-            student=request.user,
-            section=section,
-            problem=problem,
-            page=PageView.Page.EXERCISE if problem else PageView.Page.THEORY,
-            automatic=request.POST.get("automatic") == "1",
-        )
+    record_opening(request.user, section, problem, automatic=request.POST.get("automatic") == "1")
+    if problem and request.htmx:
+        # A companion pane awaiting a legacy reveal requests its steps when
+        # the tab opens or the layout switches to side-by-side reading.
+        context = reader_context(request.user, section, problem.number, ready=True)
+        return render(request, "learning/partials/steps.html", context)
     return HttpResponse(status=204)

@@ -7,6 +7,7 @@ from apps.content.models import ProblemStep
 
 from .checking import format_fields, reference_values
 from .models import Attempt, SectionProgress, SolutionView
+from .plans import verification_plan
 
 
 def practice_started(student, section):
@@ -67,12 +68,15 @@ def show_step(step):
         ProblemStep.AnswerType.NUMBERS_CHOICE,
     ):
         step.reference_answer = format_fields(step, reference_values(step))
-    if step.choice_options:
+    if step.choice_options and step.accepting:
         step.options = [option["text"] for option in step.choice_options]
-        correct = [option["text"] for option in step.choice_options if option["correct"]]
-        step.multiple = len(correct) > 1
+    elif step.choice_options and step.last:
+        step.choice_review = [
+            {**option, "selected": i in step.last.selected}
+            for i, option in enumerate(step.choice_options)
+        ]
         if step.reveal:
-            choice = "\n".join(correct)
+            choice = "\n".join(step.choice_options[i]["text"] for i in step.correct_indices)
             if step.choice_prompt:
                 choice = f"{step.reference_answer}\n\n{step.choice_prompt} {choice}"
             step.reference_answer = choice
@@ -94,7 +98,7 @@ def visible_steps(steps):
             break
 
 
-def practice_context(student, problems, selected):
+def practice_context(student, problems, selected, *, exercise_open):
     by_problem = steps_by_problem(student, problems)
 
     for problem in problems:
@@ -107,6 +111,21 @@ def practice_context(student, problems, selected):
             problem.status = "new"
 
     steps = by_problem[selected.pk]
-    visible = [show_step(step) for step in visible_steps(steps)]
+    visible = []
+    for step in visible_steps(steps):
+        # A wrong answer from before the single-choice limit changed can be
+        # awaiting its first reveal. A lesson GET may mount practice offscreen.
+        if (
+            step.last
+            and not step.done
+            and not step.reveal
+            and step.last.number >= step.attempt_limit
+        ):
+            if not exercise_open:
+                return {"deferred_solution": True}
+            step.reveal, _ = SolutionView.objects.get_or_create(student=student, step=step)
+        if selected.section.number == 3:
+            step.plan = verification_plan(step.prompt)
+        visible.append(show_step(step))
 
     return {"steps": visible, "step_count": len(steps)}

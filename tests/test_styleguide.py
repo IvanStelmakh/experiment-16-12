@@ -19,7 +19,10 @@ def test_styleguide_for_staff(admin_client_staff):
     assert "data-math" in html
     assert "callout--key" in html
     assert "Попытка 3 из 3" in html
+    assert "Попытка 1 из 1" in html and "Твой выбор · неверно" in html
     assert "Решение понятно" in html
+    assert "Разбор решения" in html
+    assert "План проверки" in html and "verification-heading" in html
     assert "Прочитай материал, прежде чем приступить к задачам." in html
     assert "Перейти к упражнениям" in html
     assert "Заключение" in html and "4. Заключение" not in html
@@ -27,7 +30,7 @@ def test_styleguide_for_staff(admin_client_staff):
     assert all(f"Скопировать знак {symbol}" in html for symbol in "⊕⊙αβ")
     assert "Самостоятельно —" not in html
     assert html.count("data-number") == 14
-    assert "Пункт 1 из 10" in html and "property-table" in html
+    assert "Пункт 1 из 11" in html and "property-table" in html
     assert "numbers_choice" in html and "dist_counter" in html
     assert "step-conclusion" in html
     assert admin_client_staff.get(reverse("styleguide:dialog")).status_code == 200

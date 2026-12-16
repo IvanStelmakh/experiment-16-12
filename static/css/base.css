@@ -159,6 +159,10 @@ section[id] {
 
 /* --- Header ----------------------------------------------------------------- */
 
+@media (max-height: 30rem) {
+  :root { --header-h: var(--space-12); }
+}
+
 /* Above the side panels and «Спроси ИИ» (so its menus open over them), below
    dialogs. */
 .site-header {
@@ -1381,7 +1385,7 @@ a.card:hover {
 }
 
 .definition { border-bottom: 1px solid var(--color-grey-base); }
-.definition summary {
+:is(.definition, .solution-review) summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1391,8 +1395,8 @@ a.card:hover {
   cursor: pointer;
   font-weight: var(--font-medium);
 }
-.definition summary::-webkit-details-marker { display: none; }
-.definition summary::after {
+:is(.definition, .solution-review) summary::-webkit-details-marker { display: none; }
+:is(.definition, .solution-review) summary::after {
   content: "";
   flex: none;
   width: var(--space-2);
@@ -1402,7 +1406,7 @@ a.card:hover {
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
-.definition[open] summary::after { transform: rotate(225deg); }
+:is(.definition, .solution-review)[open] summary::after { transform: rotate(225deg); }
 .definition .prose { padding-bottom: var(--space-5); }
 .definition .prose p { text-wrap: pretty; }
 /* Allow line breaks between KaTeX groups, never inside a matrix. */
@@ -1589,6 +1593,69 @@ a.card:hover {
   margin-block: var(--space-2);
   gap: var(--space-3);
 }
+.verification {
+  container-type: inline-size;
+  --plan-link: color-mix(in srgb, var(--color-link) 85%, var(--color-text));
+}
+.verification-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  column-gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+/* Let the summary share a line with the title and the open plan use the full pane. */
+.verification-plan { display: contents; }
+.verification-plan summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  color: var(--color-text-secondary);
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+}
+.verification-plan summary::-webkit-details-marker { display: none; }
+.verification-plan summary b { flex: none; font-weight: var(--font-medium); }
+.verification-plan summary svg { flex: none; }
+.verification-plan summary:hover,
+.verification-plan summary b,
+.verification-body .current > span { color: var(--plan-link); }
+.verification-plan[open] summary svg { transform: rotate(180deg); }
+.verification-plan::details-content, .verification-body { flex-basis: 100%; min-width: 0; }
+.verification-body {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-3) var(--space-2);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+}
+.verification-body ol {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.verification-body li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.verification-body li > span { color: var(--color-text-secondary); }
+.verification-body .current { font-weight: var(--font-medium); }
+.verification-body li .prose { margin-top: var(--space-1); font-weight: var(--font-regular); }
+.verification > .prose { margin-top: var(--space-2); }
+@container (max-width: 26rem) {
+  .verification-heading .h3 { flex-basis: 100%; }
+  .verification-plan summary { min-height: var(--control-h-md); }
+  .verification-body { margin-block: var(--space-1) var(--space-3); }
+  .verification > .prose { margin-top: var(--space-1); }
+}
 .exercise-move { margin-top: var(--space-4); }
 .exercise-move > :only-child { margin-left: auto; }
 .prose table {
@@ -1705,21 +1772,31 @@ a.card:hover {
   background: var(--color-border);
 }
 .attempt-meter i:first-child, .attempt-meter .used { background: var(--color-text); }
-.answer-options { display: grid; gap: var(--space-2); }
+.answer-options, .choice-review { display: grid; gap: var(--space-2); }
 .answer-options:has(> :nth-child(2):last-child) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
 }
 .answer-option {
   min-width: 0;
-  cursor: pointer;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   padding: var(--space-3);
 }
-.answer-option:hover { background: var(--color-grey-aux); }
+label.answer-option { cursor: pointer; }
+label.answer-option:hover { background: var(--color-grey-aux); }
 .answer-option:has(:checked) { background: var(--color-surface); border-color: var(--color-primary); }
 .answer-option input { margin: 0; width: var(--space-4); height: var(--space-4); flex: none; accent-color: var(--color-primary); }
 .answer-option .prose { min-width: 0; }
+.choice-review { margin: 0; padding: 0; list-style: none; }
+.choice-review .answer-option { flex-wrap: wrap; justify-content: space-between; }
+.choice-review .option-correct {
+  background: var(--color-success-bg);
+  border-color: var(--color-success-border);
+}
+.choice-review .option-wrong {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger);
+}
 .answer-numbers {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1815,7 +1892,15 @@ a.card:hover {
 .grade--correct { background: var(--color-success-bg); }
 .grade--wrong { background: var(--color-danger-bg); }
 .grade--partial { background: var(--color-warning-bg); }
-.solution { background: var(--color-info-bg); }
+.solution, .solution-review { background: var(--color-info-bg); }
+.solution-review { border-radius: var(--radius-md); }
+.solution-review summary {
+  /* Keep the visually hidden part number inside the scrolling pane. */
+  position: relative;
+  padding: var(--space-3) var(--space-4);
+  border-radius: inherit;
+}
+.solution-review .prose { padding: 0 var(--space-4) var(--space-4); }
 .step-list:has(.answer-form, .solution form) + .exercise-move .btn--primary {
   background: var(--color-white);
   border: 1px solid var(--color-border);
@@ -1839,7 +1924,7 @@ a.card:hover {
 }
 .chat-open:hover { background: color-mix(in srgb, var(--color-accent-violet) 74%, var(--color-dark)); }
 .chat-open:focus-visible { box-shadow: var(--focus-ring); }
-.chat-open:has(+ .chat-panel[open]) { display: none; }
+.chat-open:has(+ .chat-panel[open]) { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .chat-open .chat-cat { transition: transform var(--transition); }
   .chat-open:is(:hover, :focus-visible) .chat-cat { transform: rotate(-9deg); }
@@ -1865,6 +1950,31 @@ a.card:hover {
   .reader:has(> .chat-panel[open]) .pane-scroll {
     padding-bottom: calc(var(--space-12) + var(--launcher-space, 0px));
   }
+}
+/* On short screens the tiles and scroll pane can outgrow the space above
+   an absolute button. Give the launcher its own row below the reader. */
+@media (max-height: 30rem) {
+  .reader { grid-template-rows: auto auto minmax(8rem, 1fr); }
+  @media (min-width: 1024px) {
+    /* The split layout has an extra heading above the tiles. */
+    .reader { grid-template-rows: auto auto minmax(10rem, 1fr); }
+  }
+  .reader-bar { padding-block: var(--space-1); }
+  .reader-tabs a { padding-block: var(--space-2); }
+  .reader .pane-heading { padding-top: var(--space-1); }
+  .practice-header { padding-bottom: 0; }
+  .exercise-tiles { padding-block: var(--space-2); }
+  .exercise-step:has(form) .step-meta { position: static; }
+  #practice .pane-scroll { scroll-padding-top: 0; }
+  .reader:has(> .chat-open) { --chat-space: 0px; }
+  .reader > .chat-open {
+    position: static;
+    grid-area: 4 / 2;
+    justify-self: end;
+    margin: var(--space-2) var(--gutter) var(--chat-inset);
+    height: var(--control-h-md);
+  }
+  .chat-open .chat-cat { width: var(--space-8); height: var(--space-8); }
 }
 .chat-panel {
   position: fixed;

@@ -5,7 +5,11 @@
     <h3 class="h2 exercise-title" tabindex="-1" data-exercise="{{ position }}">Упражнение {{ position }}</h3>
     <div class="prose">{{ problem.statement|markdown }}</div>
     <div class="step-list stack" hx-swap="innerHTML settle:0ms">
-      {% include "learning/partials/steps.html" %}
+      {% if deferred_solution %}
+        <a data-deferred-solution href="{% url 'exercise' section.number problem.number %}">Открыть решение</a>
+      {% else %}
+        {% include "learning/partials/steps.html" %}
+      {% endif %}
     </div>
     <nav class="exercise-move row" aria-label="Переход между упражнениями">
       {% if previous %}

@@ -3,6 +3,7 @@ from django.http import Http404
 from django.views.generic import TemplateView
 
 from apps.content.models import ProblemStep
+from apps.learning.plans import VerificationPlan
 
 
 class StaffOnlyMixin(UserPassesTestMixin):
@@ -90,7 +91,12 @@ ANSWER_EXAMPLES = [
         "number": 3,
         "title": "Коммутативность операции",
         "answer_type": "free_form",
-        "prompt": r"Докажи $x \oplus y = y \oplus x$.",
+        "plan": VerificationPlan(
+            "Шаг 3",
+            "Проверяем, зависит ли сумма от порядка слагаемых (аксиома 1).",
+            r"Докажи $x \oplus y = y \oplus x$.",
+            active=(3,),
+        ),
         "accepting": True,
         "turn": 3,
         "last": {
@@ -103,6 +109,14 @@ ANSWER_EXAMPLES = [
         "pk": 4,
         "number": 4,
         "title": "Нейтральный элемент",
+        "answer_type": "choice",
+        "prompt": "Какое число нейтрально для сложения?",
+        "last": {"number": 1, "verdict": "wrong", "get_verdict_display": "Неверно"},
+        "choice_review": [
+            {"text": "$0$", "correct": True, "selected": False},
+            {"text": "$1$", "correct": False, "selected": True},
+            {"text": "$-1$", "correct": False, "selected": False},
+        ],
         "reference_answer": "$0$",
         "solution": "Для любого действительного числа $x$ выполняется $x+0=x$.",
         "reveal": {"confirmed_at": None},
@@ -114,6 +128,7 @@ ANSWER_EXAMPLES = [
         "prompt": "Найди $2+1$.",
         "last": {"number": 1, "verdict": "correct", "get_verdict_display": "Верно", "answer": "3"},
         "done": True,
+        "solution": "К двум прибавляем единицу и получаем следующее число $2+1=3$.",
         "conclusion": "Порядок слагаемых не влияет на сумму.",
     },
     {
@@ -142,7 +157,7 @@ ANSWER_EXAMPLES = [
         "pk": 8,
         "number": 8,
         "title": "Свойства умножения",
-        "prompt": "Укажи номера свойств из таблицы 1.",
+        "prompt": "Укажи номера аксиом операций с действительными числами.",
         "last": {"number": 1, "verdict": "correct", "get_verdict_display": "Верно"},
         "property_rows": [
             ("$3(x+y)=3x+3y$", "7", "Дистрибутивность I"),
@@ -174,6 +189,17 @@ ANSWER_EXAMPLES = [
         "accepting": True,
         "turn": 1,
     },
+    {
+        "pk": 11,
+        "number": 11,
+        "title": "Размерность вектора",
+        "prompt": "Какова размерность вектора $(3, 0, 1)$?",
+        "answer_type": "choice",
+        "options": ["$1$", "$2$", "$3$"],
+        "accepting": True,
+        "attempt_limit": 1,
+        "turn": 1,
+    },
 ]
 
 
@@ -183,7 +209,7 @@ class StyleGuideView(StaffOnlyMixin, TemplateView):
         "color_groups": COLOR_GROUPS,
         "spaces": SPACES,
         "radii": RADII,
-        "answer_examples": ANSWER_EXAMPLES,
+        "answer_examples": [{"attempt_limit": 3, **step} for step in ANSWER_EXAMPLES],
         "sample_problem": {"pk": 0, "status": "assisted"},
         "sample_messages": [
             {"role": "user", "text": "Как понять, что два вектора равны?"},

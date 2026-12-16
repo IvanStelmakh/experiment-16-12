@@ -103,6 +103,19 @@ class ProblemStep(models.Model):
         return f"{self.problem}.{self.number}"
 
     @property
+    def correct_indices(self):
+        return [i for i, option in enumerate(self.choice_options) if option["correct"]]
+
+    @property
+    def multiple(self):
+        return len(self.correct_indices) > 1
+
+    @property
+    def attempt_limit(self):
+        # A calculation with a choice is graded as a single, multi-field answer.
+        return 1 if self.answer_type == self.AnswerType.CHOICE and not self.multiple else 3
+
+    @property
     def numeric_fields(self):
         if self.answer_type == self.AnswerType.MEAN_COUNTER:
             return [

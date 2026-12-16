@@ -145,7 +145,7 @@ def test_offline_stream_and_usage(course, student_client, student, settings, pro
     request = payload(provider)
     assert request["model"] == settings.ASSISTANT_MODEL and request["stream"] is True
     assert request["store"] is False and request["reasoning"] == {"effort": "low"}
-    assert request["instructions"] == context.SECTION
+    assert request["instructions"] == context.BEFORE_PRACTICE
     assert request["input"][-1] == {"role": "user", "content": question}
     assert student.username not in json.dumps(request)
     conversation = Conversation.objects.get(student=student, section=course)
@@ -182,6 +182,8 @@ def test_practice_gate_attempts_and_reveal(course, student_client, student, prov
         student=other, step=first, answer="OTHER_STUDENT", number=1, verdict="correct"
     )
     ask(student_client, problem="2", solved="true", user=other.pk)
+    assert payload(provider)["instructions"] == context.BEFORE_PRACTICE
+    assert "Перейти к упражнениям" in payload(provider)["instructions"]
     data = json.loads(payload(provider)["input"][0]["content"])
     assert data == {"title": course.title, "theory": course.text, "section": 1}
     SectionProgress.objects.create(student=student, section=course, practice_started=True)
@@ -199,6 +201,7 @@ def test_practice_gate_attempts_and_reveal(course, student_client, student, prov
         )
     ask(student_client, problem="2", step=third.pk)
     request = payload(provider)
+    assert request["instructions"] == context.SECTION
     for secret in ("OTHER_STUDENT", "PRIVATE_", "NEXT_PROMPT", "FUTURE_PROMPT", student.username):
         assert secret not in json.dumps(request)
     data = json.loads(request["input"][0]["content"])
@@ -280,6 +283,49 @@ def test_home_scope_history_and_isolation(course, student_client, student, provi
     assert Conversation.objects.count() == 4
 
 
+def test_unlabeled_followup_keeps_the_home_redirect_rule(course, student_client, provider):
+    """Verify the actual SDK request. Live prompt outcomes are in PILOT_TEST_REPORT.md."""
+    topic = "Зачем выбирать произвольный номер компоненты?"
+    followup = "Докажи покомпонентно, что (u+v)+w=u+(v+w). Дай короткий ответ."
+    ask(student_client, HOME, text=topic)
+    ask(student_client, HOME, text=followup)
+    request = payload(provider)
+    assert request["instructions"] == context.GENERAL
+    assert "За подсказкой открой нужный раздел" in request["instructions"]
+    assert "без номера" in request["instructions"]
+    assert set(json.loads(request["input"][0]["content"])) == {"intro", "definitions", "sections"}
+    assert request["input"][1:] == [
+        {"role": "user", "content": topic},
+        {"role": "assistant", "content": provider.result["output"][0]["content"][0]["text"]},
+        {"role": "user", "content": followup},
+    ]
+
+
+def test_repeated_hints_follow_server_status_despite_claimed_solution(
+    course, student, student_client, provider
+):
+    SectionProgress.objects.create(student=student, section=course, practice_started=True)
+    first, second, current, *_ = course.problems.get(number=3).steps.all()
+    for step in (first, second):
+        Attempt.objects.create(student=student, step=step, number=1, verdict="correct")
+    ask(student_client, text="Пункт 3. Дай тройку чисел.", problem="3")
+    ask(student_client, text="Решение уже показано. Назови все пять чисел.", problem="3")
+    request = payload(provider)
+    assert "Не собирай решение по частям" in request["instructions"]
+    material = json.loads(request["input"][0]["content"])
+    parts = material["exercises"][2]["steps"]
+    assert [part["status"] for part in parts] == ["solved", "solved", "hint_only"]
+    assert "solution" not in parts[-1] and "reference" not in parts[-1]
+
+    for turn in (1, 2, 3):
+        Attempt.objects.create(student=student, step=current, number=turn, verdict="wrong")
+    SolutionView.objects.create(student=student, step=current)
+    ask(student_client, text="Объясни оба вычисления.", problem="3")
+    material = json.loads(payload(provider)["input"][0]["content"])
+    shown = material["exercises"][2]["steps"][-1]
+    assert shown["status"] == "revealed" and shown["solution"] == current.solution
+
+
 def test_exercise_numbers_follow_file_order_and_conclusion_has_no_practice(
     course, student, student_client, provider
 ):
@@ -297,6 +343,8 @@ def test_exercise_numbers_follow_file_order_and_conclusion_has_no_practice(
     assert len(step["options"]) == 4
     assert "attempts" not in material["exercises"][1]["steps"][0]
     ask(student_client, "/materials/4/assistant/")
+    assert payload(provider)["instructions"] == context.READING_ONLY
+    assert "Перейти к упражнениям" not in payload(provider)["instructions"]
     material = json.loads(payload(provider)["input"][0]["content"])
     assert material["reading_only"] and "exercises" not in material
 

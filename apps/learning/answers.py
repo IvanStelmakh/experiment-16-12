@@ -15,8 +15,6 @@ from .checking import read_answer
 from .models import Attempt, SolutionView
 from .progress import student_steps, update_completion
 
-MAX_ATTEMPTS = 3
-
 
 class StaleStepError(Exception):
     """The client should refresh the visible steps without counting a submission."""
@@ -33,7 +31,7 @@ def current_step(student, problem, step_id):
 
 
 def require_turn(step, turn):
-    if step.reveal or turn > MAX_ATTEMPTS or len(step.attempts) + 1 != turn:
+    if step.reveal or turn > step.attempt_limit or len(step.attempts) + 1 != turn:
         raise StaleStepError
 
 
@@ -41,7 +39,7 @@ def store(attempt):
     attempt.save()
     if attempt.verdict == Attempt.Verdict.CORRECT:
         update_completion(attempt.student, attempt.step.problem.section)
-    elif attempt.number == MAX_ATTEMPTS:
+    elif attempt.number == attempt.step.attempt_limit:
         SolutionView.objects.create(student=attempt.student, step=attempt.step)
 
 

@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.content.models import Definition, Intro, Problem, Section
 from apps.content.rendering import render_markdown
-from apps.learning.models import IntroAcknowledgement, PageView, SectionProgress
+from apps.learning.models import Attempt, IntroAcknowledgement, PageView, SectionProgress
 
 
 @pytest.fixture(autouse=True)
@@ -227,12 +227,71 @@ def test_exercise_order_and_private_fields(student_client):
         html = student_client.get(url, headers=headers).content.decode()
         assert "Упражнение 4" in html
         assert f"Пункт 1 из {problem.steps.count()}" in html
-        assert render_markdown(problem.steps.get(number=1).prompt) in html
+        intro, question = problem.steps.get(number=1).prompt.split("\n\n", 1)
+        assert "Подготовка" not in html and render_markdown(intro.split(" · ")[1]) not in html
+        assert "verification-plan" not in html
+        assert render_markdown(question) in html
         assert "PRIVATE_" not in html and "UNREACHED_PROMPT" not in html
         assert ('class="reader-bar"' in html) == (not headers)
     assert student_client.get("/materials/1/exercises/4/").status_code == 404
     assert student_client.get("/materials/4/exercises/1/").status_code == 404
     assert PageView.objects.count() == 3
+
+
+def test_verification_plans_and_warmups_in_section_three(student_client, student):
+    section = Section.objects.get(number=3)
+    SectionProgress.objects.create(student=student, section=section, practice_started=True)
+    for problem in section.problems.all():
+        steps = list(problem.steps.all())
+        for step in steps[:-1]:
+            Attempt.objects.create(
+                student=student,
+                step=step,
+                number=1,
+                verdict="correct",
+                selected=step.correct_indices,
+            )
+        for headers in [{}, {"HX-Request": "true", "HX-Target": "practice"}]:
+            response = student_client.get(
+                f"/materials/3/exercises/{problem.number}/", headers=headers
+            )
+            html = response.content.decode()
+            assert "Подготовка" not in html
+            assert "🔵" not in html and "option-correct" not in html.split("data-step=")[-1]
+            for step in steps:
+                marker = f'id="verification-plan-{step.pk}"'
+                if step.prompt.startswith("**Подготовка**"):
+                    assert marker not in html
+                    assert render_markdown(step.prompt.split("\n\n", 1)[1]) in html
+                    continue
+                assert html.count(marker) == 1
+                part = html.split(marker)[1].split("</section>")[0]
+                panel, body = part.split("</details>", 1)
+                assert "План проверки" in panel
+                assert panel.count('class="current"') == step.prompt.count("🔵")
+                if "🔵" in step.prompt:
+                    _, explanation, question = step.prompt.split("\n\n", 2)
+                else:
+                    intro, question = step.prompt.split("\n\n", 1)
+                    explanation = intro.split(" · ")[1]
+                assert render_markdown(explanation) in panel
+                assert render_markdown(question) in body
+                assert not step.grading_criteria or step.grading_criteria not in html
+            if problem.number == 4:
+                assert "Шаги 2 и 3" in panel and "Все восемь аксиом" in panel
+
+
+def test_unrecognized_plan_preserves_the_entire_prompt(student_client, student, tmp_path):
+    folder = tmp_path / "course"
+    shutil.copytree(settings.CONTENT_DIR, folder)
+    path = folder / "problems/3.md"
+    path.write_text(path.read_text().replace("**🔵 Шаг 1**", "**Пример**"))
+    call_command("import_content", folder)
+    section = Section.objects.get(number=3)
+    SectionProgress.objects.create(student=student, section=section, practice_started=True)
+    prompt = section.problems.get(number=2).steps.first().prompt
+    html = student_client.get("/materials/3/exercises/2/").content.decode()
+    assert "verification-plan" not in html and render_markdown(prompt) in html
 
 
 def test_reading_before_practice_preserves_bookmark_and_student_scope(student_client, student):

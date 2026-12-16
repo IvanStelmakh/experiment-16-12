@@ -1,0 +1,35 @@
+{% load content %}
+<div class="verification">
+  <div class="verification-heading">
+    <h4 class="h3">{{ step.title|plain_title }}</h4>
+    <details class="verification-plan text-sm" id="verification-plan-{{ step.pk }}" hx-preserve>
+      <summary aria-label="План проверки. Пункт {{ step.number }}. {{ plan.label }}{% if plan.topic %}. {{ plan.topic }}{% endif %}">
+        <b>{% if plan.label == step.title %}План проверки{% else %}{{ plan.label }}{% endif %}</b>
+        {% if plan.topic %}<span aria-hidden="true">·</span><span>{{ plan.topic }}</span>{% endif %}
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3.5 6l4.5 4.5L12.5 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </summary>
+      <div class="verification-body">
+        <strong>План проверки</strong>
+        <ol>
+          {% for topic in plan.topics %}
+            <li {% if forloop.counter in plan.active %}class="current"{% if plan.active|length == 1 %} aria-current="step"{% endif %}{% endif %}>
+              <span>Шаг {{ forloop.counter }}</span>
+              <div>
+                {{ topic }}
+                {% if forloop.counter in plan.active and plan.active|length == 1 %}
+                  <div class="prose text-secondary">{{ plan.explanation|markdown }}</div>
+                {% endif %}
+              </div>
+            </li>
+          {% endfor %}
+        </ol>
+        {% if plan.active|length != 1 %}
+          <div class="prose text-secondary">{{ plan.explanation|markdown }}</div>
+        {% endif %}
+      </div>
+    </details>
+  </div>
+  <div class="prose">{{ plan.question|markdown }}</div>
+</div>

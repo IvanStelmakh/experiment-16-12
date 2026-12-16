@@ -4,21 +4,23 @@
     <div class="step-meta row text-sm">
       {% if step.number %}<span class="text-secondary">Пункт {{ step.number }} из {{ step_count }}</span>{% endif %}
       {% if step.accepting %}
-        <span class="attempt-count{% if step.turn == 3 %} last-turn{% endif %}">
+        <span class="attempt-count{% if step.turn == step.attempt_limit %} last-turn{% endif %}">
           <span class="attempt-meter" aria-hidden="true">
-            <i></i><i {% if step.turn > 1 %}class="used"{% endif %}></i><i {% if step.turn > 2 %}class="used"{% endif %}></i>
+            <i></i>{% if step.attempt_limit != 1 %}<i {% if step.turn > 1 %}class="used"{% endif %}></i><i {% if step.turn > 2 %}class="used"{% endif %}></i>{% endif %}
           </span>
-          Попытка {{ step.turn }} из 3
+          Попытка {{ step.turn }} из {{ step.attempt_limit }}
         </span>
       {% elif step.reveal %}
-        <strong>Использованы все 3 попытки</strong>
+        <strong>{% if step.last.number == 1 %}Попытка использована{% else %}Использованы все {{ step.last.number }} попытки{% endif %}</strong>
       {% else %}
         <span>Решено с {{ step.last.number }}-й попытки</span>
       {% endif %}
     </div>
-    {% if step.number %}
+    {% if step.plan and step.plan.label != "Подготовка" %}
+      {% include "learning/partials/verification_plan.html" with plan=step.plan step=step only %}
+    {% elif step.number %}
       <h4 class="h3">{{ step.title|plain_title }}</h4>
-      <div class="prose">{{ step.prompt|markdown }}</div>
+      <div class="prose">{{ step.plan.question|default:step.prompt|markdown }}</div>
     {% endif %}
     {% if step.last %}
       <div class="grade grade--{{ step.last.verdict }} field" tabindex="-1" role="status">
@@ -26,13 +28,29 @@
         {% if step.property_rows and step.last.verdict == "correct" %}
           {% include "learning/partials/property_table.html" %}
         {% elif step.last.answer %}
-          <div class="prose">{{ step.last.answer|user_markdown }}</div>
+          {% if step.accepting or step.answer_type != "choice" %}
+            <div class="prose">{{ step.last.answer|user_markdown }}</div>
+          {% endif %}
         {% endif %}
         {% if step.last.photo_type %}
           <a class="text-sm" href="{% url 'answer_photo' step.last.pk %}" target="_blank" rel="noopener">Открыть фото ответа ↗</a>
         {% endif %}
         {% if step.last.feedback %}<div class="prose text-sm">{{ step.last.feedback|user_markdown }}</div>{% endif %}
       </div>
+    {% endif %}
+    {% if step.choice_review %}
+      <ul class="choice-review" aria-label="Варианты ответа">
+        {% for option in step.choice_review %}
+          <li class="answer-option{% if option.correct %} option-correct{% elif option.selected %} option-wrong{% endif %}">
+            <div class="prose">{{ option.text|markdown }}</div>
+            {% if option.selected %}
+              <strong class="text-sm">Твой выбор · {% if option.correct %}верно{% else %}неверно{% endif %}</strong>
+            {% elif option.correct %}
+              <strong class="text-sm">Верный ответ</strong>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
     {% endif %}
     {% if step.reveal %}
       <div class="solution stack">
@@ -56,6 +74,11 @@
           </form>
         {% endif %}
       </div>
+    {% elif step.done and step.solution %}
+      <details class="solution-review" id="solution-review-{{ step.pk }}" hx-preserve>
+        <summary>Разбор решения{% if step.number %}<span class="visually-hidden"> пункта {{ step.number }}</span>{% endif %}</summary>
+        <div class="prose">{{ step.solution|markdown }}</div>
+      </details>
     {% elif step.accepting and not user.is_staff or step.accepting and preview %}
       {% include "learning/partials/answer_form.html" %}
     {% endif %}
@@ -69,6 +92,10 @@
 {% endfor %}
 {% if problem.status == 'solved' or problem.status == 'assisted' %}
   <p class="exercise-finished text-sm" tabindex="-1">
-    {% if problem.status == 'solved' %}Упражнение решено самостоятельно{% else %}Упражнение пройдено с решением{% endif %}
+    {% if problem.status == 'solved' %}
+      Упражнение решено самостоятельно
+    {% else %}
+      Некоторые пункты решить не удалось. Убедись, что теперь ты понимаешь как их сделать
+    {% endif %}
   </p>
 {% endif %}

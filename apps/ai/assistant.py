@@ -43,8 +43,7 @@ def save_exchange(student, section, asked_at, hold, response, call):
 def stream_reply(student, section, selected, text, submission_id):
     # Acquire lazily so closing an unread HTTP response cannot strand a reservation.
     asked_at = timezone.now()
-    instructions = context.SECTION if section else context.GENERAL
-    inputs = context.build_input(student, section, selected, text)
+    instructions, inputs = context.build_input(student, section, selected, text)
     size = len(instructions.encode()) + sum(len(item["content"].encode()) for item in inputs)
     kind = AIUsage.Kind.SECTION if section else AIUsage.Kind.GENERAL
     hold = usage.reserve(

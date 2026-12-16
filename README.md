@@ -2,11 +2,11 @@
 
 Students read «Векторные пространства» and practise with step-by-step exercises. The pilot compares about 30 students using this format with a lecture group. The course team evaluates the two groups outside the app.
 
-**Steps 5 and 6 are ready for review.** Django, HTMX and PostgreSQL serve the reader and track progress. Structured answers are checked locally. OpenAI powers free-form grading, a section assistant for guided practice and a general assistant for the longread. Run `uv run python manage.py migrate` before opening the home page, including on earlier assistant builds.
+**Steps 1–6 are on `main`.** Django, HTMX and PostgreSQL serve the reader and track progress. The app checks structured answers locally. OpenAI powers written-answer grading, a section assistant for guided practice and a general assistant for the longread. [Step 7](SPEC.md#next-work) covers study exports, demo accounts and pilot preparation.
 
 | Start here | What you will find |
 | --- | --- |
-| [Project handoff](SPEC.md#handoff) | Verified baseline, decisions, deferred Section 3 issue and next work |
+| [Project handoff](SPEC.md#handoff) | Start a new chat here for the verified commit, local setup, model settings and next work |
 | [AGENTS.md](AGENTS.md) | Working rules, code map and verification instructions for a fresh chat |
 | [Specification](SPEC.md) | Student experience, exercise formats, study records and build order |
 | [Course Markdown](content/) | Editable source for the database. The [original LaTeX and PDF](course%20materials/) are read-only references. |
@@ -22,7 +22,7 @@ cp -n .env.example .env
 uv sync --locked
 ```
 
-**Start the app.** Compose runs PostgreSQL 17 on `127.0.0.1:5434`. Django runs on the host. On a new setup, create a [student account](#student-accounts) after migrating. On a returning checkout, check [server health](http://127.0.0.1:8010/healthz/) before starting a second server. Apply migrations after schema changes and import again after editing Markdown.
+**Start the app.** Compose runs PostgreSQL 17 on `127.0.0.1:5434`. Django runs on the host. On a new setup, create a [student account](#student-accounts) after migrating. On a returning checkout, check [server health](http://127.0.0.1:8010/healthz/) before starting a second server. Run `uv run python manage.py migrate --check` to check for pending migrations. Both assistants need `ai.0004_assistant_submission_ids`. Import again after editing course Markdown.
 
 ```bash
 docker compose up -d --wait
@@ -43,9 +43,12 @@ Open the [home page](http://127.0.0.1:8010/) through Django. Opening a template 
 6. On [the home page](http://127.0.0.1:8010/), choose an example in «Спроси ИИ». Edit the question and send with Enter or the arrow. Shift+Enter inserts a line break. With OpenAI configured, the reply streams and formulas are typeset on completion. Without it, the question returns to the composer. Real messages can incur charges.
 7. Open [Section 2, exercise 2](http://127.0.0.1:8010/materials/2/exercises/2/). Choose the purple «Спроси ИИ» button at the bottom right and ask for a hint. On tablet and desktop, drag the floating window by its title bar. With the six-dot grip focused, try the arrow keys and Home. Choose «Развернуть» at the bottom left and switch exercises on desktop. Check that the exercise stays visible and the sidebar stays in place. On phones chat opens full screen. Fold it with Escape or «–» and reopen it to check the window position, draft and history.
 8. Send a question in either assistant and immediately open another section. Go back and reopen the same chat. If the answer is still in progress, the question appears with «Думаю…». The finished answer should appear automatically. Reload and check that the question and reply each appear once. If the reply failed while you were away, check that the question is editable and retrying requires a deliberate send.
-9. In [Section 2, exercise 1](http://127.0.0.1:8010/materials/2/exercises/1/), check that the four numeric choices are fully visible. In [Section 1, exercise 3](http://127.0.0.1:8010/materials/1/exercises/3/), check that the fraction bar lines up with the equals sign.
+9. In [Section 2, exercise 1](http://127.0.0.1:8010/materials/2/exercises/1/), check that «Попытка 1 из 1» and four numeric choices are visible. Choose a wrong option. The solution should open immediately. Reload and verify that all four options remain visible with the selected and correct answers marked. Confirm understanding and check that the next part allows three attempts. In [Section 1, exercise 3](http://127.0.0.1:8010/materials/1/exercises/3/), check that the fraction bar lines up with the equals sign.
+10. Open the same chat in two tabs before sending anything. Send a question in the first tab, then a different question in the second while the first reply is streaming. After «Дождись ответа на предыдущий вопрос», reload the second tab. The first reply should appear once and the second question should remain available for manual retry. To test this offline, run `uv run --with playwright pytest tests/test_reader_browser.py -k other_tabs_reply`.
 
 ## Assistant conversations
+
+Both chat panels use `ASSISTANT_MODEL`. Written-answer grading uses `GRADER_MODEL`. Both default to `gpt-6.1-terra`. The [chat client](apps/ai/assistant.py) and [grader](apps/ai/grading.py) set reasoning effort to `low` and send `store=False`. The app keeps the study records in PostgreSQL. See [environment variables](#environment-variables) for separate rate overrides and the shared budget.
 
 Only students can send questions. Staff can preview the controls. Both panels tell students the conversation is stored for the study. A question can contain up to 2000 characters. Each request sends the most recent 20 messages from that conversation, the question and the relevant material to OpenAI with `store=false`. Students can load older messages in the panel.
 
@@ -53,7 +56,7 @@ The home assistant sees the introduction, definitions and lesson texts. The sect
 
 Both assistants share a daily limit per student and allow one pending question across tabs. Chat and grading reserve against the same monthly budget. Only complete exchanges enter history. Any usage reported by the provider still counts if the reply fails.
 
-The browser temporarily saves each submitted question and its submission ID in the tab's session storage for that student and conversation. Return to the same chat in the same tab to recover a failed question. Only a matching reply or a deliberate edit or replacement clears the saved question. If a second tab gets «Дождись ответа на предыдущий вопрос», the first tab's reply should leave the second question ready for manual retry, even after a reload.
+The browser temporarily saves each submitted question and its submission ID in the tab's session storage for that student and conversation. Return to the same chat in the same tab to recover a failed question. Only a matching reply or a deliberate edit or replacement clears the saved question.
 
 Restart Django after changing the AI settings. For deployment, disable proxy buffering for the streaming endpoints `/assistant/` and `/materials/<section>/assistant/`.
 
@@ -67,9 +70,13 @@ The [Section 1 file](content/problems/1.md), exercise buttons and links use the 
 2. [Shifted addition](http://127.0.0.1:8010/materials/1/exercises/2/) begins with two calculations and a Да/Нет question graded together. The fourth part asks for a distributivity counterexample in five fields.
 3. [Arithmetic mean](http://127.0.0.1:8010/materials/1/exercises/3/) starts with two numeric examples. AI grades explanations in parts 2, 4 and 6. Part 2 requires a justified equation connecting `x ⊕ y` and `y ⊕ x`. Students can copy ⊕ or type `[+]`. The server checks a counterexample in part 3 and two numbers in part 5. The conclusion appears when part 5 is complete.
 
-Section 2 opens with a [quiz](http://127.0.0.1:8010/materials/2/exercises/1/), followed by [componentwise proofs](http://127.0.0.1:8010/materials/2/exercises/2/). The exercise shortcut in chat uses the displayed position. [Section 3](http://127.0.0.1:8010/materials/3/) has six vector-space exercises with 29 parts. See the [safeguard for conclusion questions](SPEC.md#deferred-review-finding). Restart the server after changing the local grading configuration.
+Section 2 opens with a [quiz](http://127.0.0.1:8010/materials/2/exercises/1/), followed by [componentwise proofs](http://127.0.0.1:8010/materials/2/exercises/2/). The exercise shortcut in chat uses the displayed position. [Section 3](http://127.0.0.1:8010/materials/3/) has six vector-space exercises with 30 parts. See the [safeguard for conclusion questions](SPEC.md#deferred-review-finding). Restart the server after changing the local grading configuration.
 
-Each step allows three graded attempts. Incorrect and partially correct answers use one attempt each. A repeated answer within 30 seconds counts once. Invalid input and unavailable grading leave the counter unchanged. After the third unsuccessful attempt, the solution appears automatically. «Решение понятно» confirms understanding and unlocks the next step. A correct third answer still counts as independent work.
+Standalone single-choice questions allow one graded attempt. All other parts, including checkboxes and calculations combined with a choice, allow three. Incorrect and partially correct answers use one attempt each. A repeated answer within 30 seconds counts once. Invalid input and unavailable grading leave the counter unchanged. After the final unsuccessful attempt, the solution appears automatically. «Решение понятно» confirms understanding and unlocks the next step.
+
+After a correct answer or an automatic solution reveal, students can review all options, their final selections and the correct answers. The list stays visible on return visits.
+
+After a correct answer on any attempt, students can expand «Разбор решения» to compare their answer with the author's worked solution for that part. The next part opens immediately. Reviewing a solution after success preserves independent credit and uses no AI calls.
 
 Numeric fields take the final value as a signed integer, a decimal with a comma or point, or a reduced fraction such as `-3/4`. Enter each vector component the same way. Calculations such as `2+2` and unreduced fractions such as `22/2` cost no attempt and need correction. Written answers can include equations and explanations.
 
@@ -97,7 +104,7 @@ After ten failed logins for one login from one address, logging in to it from th
 | --- | --- |
 | System and model checks | `uv run python manage.py check` and `uv run python manage.py makemigrations --check --dry-run` |
 | Tests without the optional browser dependency | `uv run pytest` |
-| Full suite including reader navigation, answering and solution confirmation (requires Chrome) | `uv run --with playwright pytest` |
+| Full suite including exercises, assistant navigation and cross-tab recovery (requires Chrome) | `uv run --with playwright pytest` |
 | Enable the additional WebKit math check before running the browser suite (optional) | `uv run --with playwright playwright install webkit` |
 | Check lint and formatting | `uv run ruff check . && uv run ruff format --check .` |
 | Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
@@ -174,4 +181,4 @@ students can enter exactly in 200 characters. For example, `sqrt(4)` works and
 `sqrt(2)` fails import with the file and line. Single numbers and vectors still
 allow decimal approximations.
 
-Apply the changes with `uv run python manage.py import_content content/`.
+Before replacing a question, check the [import rules](SPEC.md#content-import). Reusing its number and answer type preserves prior attempts on that step. Run `uv run python manage.py migrate` before `uv run python manage.py import_content content/` on the intended database. In particular, `content.0006_align_matrix_steps` moves the old matrix questions into place before the new second part is imported.

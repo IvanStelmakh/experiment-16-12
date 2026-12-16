@@ -41,7 +41,7 @@
       {% if step.answer_type == "free_form" %}
         <textarea class="textarea" name="answer" id="answer-{{ step.pk }}" rows="4" maxlength="10000"
                   aria-describedby="symbol-hint-{{ step.pk }}"
-                  placeholder="Напиши решение. Формулы можно вводить в $…$"></textarea>
+                  placeholder="Напиши решение здесь.&#10;Например, x^2 + y = 0, поэтому y&nbsp;=&nbsp;-x^2.&#10;Для LaTeX используй $…$."></textarea>
         {% include "core/partials/symbols.html" with field_id=step.pk only %}
       {% else %}
         <span class="text-sm text-secondary" id="number-hint-{{ step.pk }}">Введи только результат вычислений. Дроби сократи.</span>
@@ -52,7 +52,9 @@
       <div class="answer-preview field" hidden></div>
     {% endif %}
     <div id="answer-error-{{ step.pk }}" class="answer-error" role="alert" tabindex="-1">{% if error %}{% include "learning/partials/answer_error.html" %}{% endif %}</div>
-    {% if step.turn == 3 %}
+    {% if step.attempt_limit == 1 %}
+      <p class="attempt-warning text-sm"><strong>У тебя одна попытка.</strong> Если ошибёшься, сразу откроется решение.</p>
+    {% elif step.turn == step.attempt_limit %}
       <p class="attempt-warning text-sm"><strong>Последняя попытка.</strong> Если ответ будет неверным или частично верным, откроется решение.</p>
     {% else %}
       <p class="text-sm text-secondary">{% if step.turn == 1 %}Если за три попытки не получится ответить верно, откроется решение.{% else %}У тебя ещё две попытки.{% endif %}</p>

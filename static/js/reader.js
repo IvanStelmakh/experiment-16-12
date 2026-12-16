@@ -51,10 +51,21 @@
   const resume = reader.querySelector('.reader-end [data-show="practice"]');
 
   function track(pane, automatic) {
-    const body = new URLSearchParams({automatic: automatic ? "1" : "0"});
-    if (pane === "practice") body.set("problem", current().problem);
+    const values = {automatic: automatic ? "1" : "0"};
+    if (pane === "practice") {
+      values.problem = current().problem;
+      const deferred = practice.querySelector("[data-deferred-solution]");
+      if (deferred && window.htmx) {
+        // Fetch the solution with the view that actually displays it. The
+        // direct exercise link remains usable if the request fails.
+        htmx.ajax("POST", reader.dataset.track, {
+          source: deferred, target: deferred.closest(".step-list"), values,
+        }).catch(() => {});
+        return;
+      }
+    }
     fetch(reader.dataset.track, {
-      method: "POST", body, keepalive: true,
+      method: "POST", body: new URLSearchParams(values), keepalive: true,
       headers: {"X-CSRFToken": reader.dataset.csrf},
     });
   }
@@ -141,13 +152,17 @@
   }
 
   practice.addEventListener("htmx:beforeSwap", event => {
-    if (event.detail.target !== practice || !event.detail.shouldSwap) return;
+    const target = event.detail.target;
+    if (!event.detail.shouldSwap) return;
+    const deferred = target !== practice && target.querySelector("[data-deferred-solution]");
+    if (target !== practice && !deferred) return;
     if (new URL(event.detail.xhr.responseURL).pathname !== event.detail.pathInfo.requestPath) {
       event.detail.shouldSwap = false;
-      location.assign(event.detail.xhr.responseURL);
+      // Sign-in must resume at the exercise URL. The tracking URL only accepts POST.
+      location.assign(deferred ? deferred.href : event.detail.xhr.responseURL);
       return;
     }
-    remember();
+    if (target === practice) remember();
   });
   practice.addEventListener("htmx:afterSwap", event => {
     if (event.detail.target.matches(".step-list")) {

@@ -77,7 +77,7 @@ def format_fields(step, values):
 def check_choice(attempt, post):
     options = attempt.step.choice_options
     choices = post.getlist("choice")
-    correct = [i for i, option in enumerate(options) if option["correct"]]
+    correct = attempt.step.correct_indices
     selected = [i for i in range(len(options)) if str(i) in choices]
     if not selected or len(selected) != len(choices) or (len(correct) == 1 and len(selected) != 1):
         raise InputError("Выбери вариант ответа.")
@@ -148,7 +148,9 @@ def check_fields(attempt, post):
             else "Проверь оба вычисления и свой вывод."
         )
     elif step.property_names:
-        attempt.feedback = "Сверь номера свойств с формулировками в таблице 1."
+        attempt.feedback = (
+            "Сверь номера с формулировками аксиом операций с действительными числами."
+        )
     else:
         attempt.feedback = "Проверь вычисления в каждом поле."
 
@@ -171,7 +173,7 @@ def read_answer(student, step, number, post, files):
         return attempt
     if step.answer_type == Kind.CHOICE:
         passed = check_choice(attempt, post)
-        if not passed:
+        if not passed and number < step.attempt_limit:
             attempt.feedback = "Проверь свой выбор по определению."
     else:
         passed = check_numeric(step, attempt.answer)
